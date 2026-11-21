@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Brick World</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8ecff0; font-family: system-ui, sans-serif; }
+  canvas { display: block; }
+  #hud { position: fixed; top: 12px; left: 12px; padding: 8px 14px; background: #ffd500; color: #111;
+         border: 3px solid #111; border-radius: 8px; font-weight: 700; }
+  #help { position: fixed; bottom: 12px; left: 12px; padding: 6px 12px; background: rgba(255,255,255,.85);
+          border-radius: 8px; font-size: 13px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js",
+               "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="hud">Studs: <span id="score">0</span> / <span id="total">0</span></div>
+<div id="help">WASD / arrows to move</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
