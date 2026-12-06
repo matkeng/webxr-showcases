@@ -1,62 +1,104 @@
-# Blockworld character: Blender model + rig
+# Blockworld characters: Blender models, rigs and animations
 
-`build_character.py` builds the blocky teal-shirt character in Blender from scratch: the
-model, materials, face expressions, skeleton and animations.
+Python scripts that build a cast of blocky characters in Blender from scratch: models,
+materials, face expressions, skeletons and animations.
 
-![preview](previews/sheet.jpg)
+![cast](previews/cast_sheet.jpg)
+
+## Files
+
+| File | What it is |
+|---|---|
+| `build_character.py` | The builder: body, hair, hats, glasses, text, face atlas, armature, skinning, actions, studio scene. Builds one character. |
+| `cast.py` | The 24 cast members as data specs, plus reusable outfit pieces (belt, hi-vis vest, stripes, apron, tie, props…). |
+| `build_cast.py` | Builds the whole cast into one `.blend`, renders the labelled line-up and exports one `.glb` per character. |
+| `blockworld_cast.blend` | The built cast, ready to use. |
+| `glb/<id>.glb` | One file per character (skinned mesh + 6 animation clips) for three.js / WebXR. |
 
 ## Run it
 
-**In Blender (4.2 or newer, tested on 5.3):** open the *Scripting* workspace, open
-`build_character.py`, and press **Run Script**. The script clears the current scene first.
+In Blender (4.2 or newer, tested on 5.3): open `build_cast.py` in the Scripting tab and press
+**Run Script**. The script clears the current scene first.
 
-**Headless:**
+Headless:
 
 ```bash
+# whole cast
+blender --background --python build_cast.py -- \
+    --save blockworld_cast.blend --render previews --glb glb --engine CYCLES
+
+# one character, with a turnaround / expression / pose sheet
 blender --background --python build_character.py -- \
-    --save out/blockworld_character.blend \
-    --export out/blockworld_character.glb \
-    --render out/renders --engine CYCLES
+    --variant police --save police.blend --export police.glb --render renders/police
 ```
 
-Prebuilt `blockworld_character.blend` and `blockworld_character.glb` are included.
+Cast ids: `everyday police fireman doctor army chef zookeeper nurse ambulance parking dad mum
+son daughter construction teacher engineer mechanic pilot busdriver paramedic lifeguard
+security shop`.
 
-## What gets built
+## Using the cast in your movie
 
-| Piece | Details |
-|---|---|
-| Mesh | One mesh made of boxes (1 px = 1/16 m, 32 px = 2 m tall, faces −Y). A Bevel modifier with hardened normals gives the soft vinyl-toy edges. |
-| Skinning | Each box is weighted 1.0 to a single bone (rigid skinning), so the blocks never stretch. |
-| Skeleton | `root › hips › torso › head`, `upper_arm.L/R › forearm.L/R`, `thigh.L/R › shin.L/R`. Elbows and knees are hinges (X rotation only). |
-| Face | A 5-cell pixel atlas: neutral, happy, surprised, wink, blink. To switch faces, set or keyframe the custom property `pose.bones["head"]["expression"]` (0–4); a driver on the face material reads it. |
-| Actions | `idle` (breathing + blinks), `walk`, `run`, `sit`, `lie`, `wave`: in place, cyclic, 24 fps. |
-| Scene | Studio lights, ground, camera, AgX colour. |
+1. Keep `blockworld_cast.blend` as your **character library**.
+2. In each shot file: **File › Link…** › `blockworld_cast.blend` › `Collection` › pick the
+   character (e.g. *Police*).
+3. Select the linked character and run **Object › Library Override › Make › Selected & Content**.
+   This makes the rig animatable while the model stays linked, so fixes made in the library
+   show up in every shot.
+4. Animate with the shared actions. In the Action editor (Dope Sheet › Action Editor), assign
+   `walk`, `run`, `idle`, `sit`, `lie` or `wave` (children use `child_walk` and so on). Then
+   combine and blend them in the NLA editor, or keyframe the bones by hand.
+5. To change the face, keyframe `expression` on the head bone (N-panel › Bone › Custom
+   Properties): 0 neutral, 1 happy, 2 surprised, 3 wink, 4 blink. Its keys hold their value
+   until the next key, so expressions switch instantly.
 
-## Bone axis convention (for scripting your own motions)
+Several copies of one character (e.g. a crowd of police) can be linked repeatedly; each override
+animates independently.
 
-Every bone's local Z axis points forward, so for **every** bone:
+## The rig
 
-* **+X rotation** swings or bends forward (legs step forward, the torso leans forward;
-  a knee bends with a negative value, an elbow with a positive value)
-* **Y rotation** twists around the bone
-* **Z rotation** moves sideways. For arms and legs, positive moves `.L` outward and `.R` inward.
-* `hips` location is `(side, up, forward)`
+`root › hips › torso › head`, `upper_arm.L/R › forearm.L/R`, `thigh.L/R › shin.L/R`.
+Every block is weighted 1.0 to a single bone (rigid skinning), so blocks never stretch. Hats,
+glasses, props and the parrot belong to the bone they sit on (head, forearm, shoulder), so they
+follow automatically.
 
-New motions are a few lines with the `Animator` helper:
+Every bone uses the same axes, so motions are easy to script:
+
+* **+X rotation** swings or bends forward (a knee bends with a negative value, an elbow with a
+  positive value)
+* **Y** twists
+* **Z** moves sideways: positive moves `.L` outward and `.R` inward
+* `hips` location is `(side, up, forward)` in metres
 
 ```python
 import build_character as bc
-rig = bpy.data.objects["blockworld_rig"]
-a = bc.Animator(rig, "jump", length=20, cyclic=False)
-a.loc("hips", 1, up=-3); a.rot("thigh.L", 1, x=40); a.rot("shin.L", 1, x=-70)
-a.loc("hips", 10, up=8); a.rot("thigh.L", 10, x=0); a.rot("shin.L", 10, x=0)
-a.face(1, "surprised")
+rig = bpy.data.objects["rig_police"]
+a = bc.Animator(rig, "salute", length=24, cyclic=False)   # angles in degrees, offsets in px
+a.rot("upper_arm.R", 1);  a.rot("upper_arm.R", 8, x=90, z=-40);  a.rot("forearm.R", 8, x=110)
+a.face(1, "neutral");     a.face(8, "happy")
 a.finish()
 ```
 
-## Using the .glb (three.js / WebXR)
+## Adding a character
 
-The GLB contains the skinned mesh and all six actions as animation clips, and plays with
-`THREE.AnimationMixer`. The expression switch is a Blender driver, so it is **not**
-exported. In three.js, change the face by offsetting the face texture:
-`material.map.offset.x = index / 5`.
+Add a spec to `CAST` in `cast.py`. Anything you leave out uses the default from `DEFAULT_SPEC`
+in `build_character.py`:
+
+```python
+dict(id="postie", label="Postal Worker", shirt="#E53935", pants="#263A68",
+     hat="peaked_cap", hat_color="#E53935", extras=[belt(), badge(GOLD, 2.2, 3.0)],
+     text=[text("POST", WHITE, 0, 19.6, 2.3)])
+```
+
+* **Body types:** `adult`, `child`
+* **Hair:** `short`, `bob`, `long`, `ponytail`
+* **Hats:** `police_cap`, `peaked_cap`, `fire_helmet`, `beret`, `chef_hat`, `safari`, `nurse_cap`, `hard_hat`, `hair_clip`
+* **Legwear:** `long`, `shorts`, `dress`
+* **Sleeves:** `long`, `short`
+* **Glasses:** `glasses`, `sunglasses`
+* **Materials:** any `#hex` colour, or `camo`
+
+## The .glb files
+
+Each file contains the skinned mesh and the clips `idle`, `walk`, `run`, `sit`, `lie` and `wave`,
+for `THREE.AnimationMixer`. The expression switch is a Blender driver and is not exported. In
+three.js, change the face by offsetting the face texture: `map.offset.x = index / 5`.
