@@ -9,8 +9,8 @@ Builds, from nothing, a voxel-style town for the blockworld cast:
   * a park with a pond, street trees, lamps, hedges, benches and bus stops,
   * an airport: runway, taxiways, apron, terminal, control tower, hangar and
     airliners (one of them takes off),
-  * a zoo: gate, fenced enclosures, elephants, giraffes, lions, zebras and
-    penguins,
+  * a zoo: gate, paths and 12 fenced enclosures holding 20 rigged,
+    animated species,
   * vehicles: cars, bus, police car, ambulance, fire engine. The bus and two
     cars drive loop routes with spinning wheels,
   * the 24-character cast (../blockworld-character) at their workplaces,
@@ -44,6 +44,7 @@ def _here():
 
 HERE = _here()
 CAST_DIR = os.path.join(HERE, "..", "blockworld-character")
+ANIMAL_DIR = os.path.join(HERE, "..", "blockworld-animals")
 FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 # Road grid: node positions and edges (axis aligned).
@@ -759,74 +760,8 @@ def airliner(name, coll, loc, rot=0.0, livery="#1F5FA8"):
 
 
 # ---------------------------------------------------------------------------
-# Zoo animals (facing +X, origin on the ground)
+# Zoo (animals come rigged from ../blockworld-animals)
 # ---------------------------------------------------------------------------
-def legs(k, key, x0, x1, y, h, t=0.3):
-    for x in (x0, x1):
-        for yy in (-y, y):
-            k.box(key, (x - t, x + t), (yy - t, yy + t), (0, h))
-
-
-def animal(kind, name, coll, loc, rot):
-    k = Kit()
-    if kind == "elephant":
-        g = "#8D9094"
-        legs(k, g, -1.0, 1.0, 0.65, 1.7, 0.4)
-        k.box(g, (-1.6, 1.5), (-1.1, 1.1), (1.5, 3.5))
-        k.box(g, (1.3, 2.6), (-0.75, 0.75), (2.5, 3.9))
-        for s in (-1, 1):
-            k.box(g, (1.3, 1.6), sorted((s * 0.75, s * 1.8)), (2.0, 3.8))
-            k.box("#F4EFE0", (2.4, 3.2), sorted((s * 0.35, s * 0.55)), (2.2, 2.4))
-        k.box(g, (2.6, 3.0), (-0.25, 0.25), (1.2, 3.0))
-        k.box(g, (2.8, 3.2), (-0.22, 0.22), (0.6, 1.4))
-        k.box("#111111", (2.6, 2.62), (-0.55, -0.45), (3.3, 3.45))
-        k.box("#111111", (2.6, 2.62), (0.45, 0.55), (3.3, 3.45))
-        k.box(g, (-1.75, -1.6), (-0.06, 0.06), (1.9, 3.0))
-    elif kind == "giraffe":
-        y, b = "#E3B23C", "#8A5A2B"
-        legs(k, y, -0.7, 0.7, 0.35, 2.2, 0.15)
-        k.box(y, (-1.0, 1.0), (-0.5, 0.5), (2.1, 3.1))
-        k.box(y, (0.6, 1.1), (-0.25, 0.25), (3.0, 5.6))
-        k.box(y, (0.6, 1.7), (-0.28, 0.28), (5.5, 6.0))
-        k.box(b, (0.8, 0.9), (-0.2, -0.1), (6.0, 6.35))
-        k.box(b, (0.8, 0.9), (0.1, 0.2), (6.0, 6.35))
-        k.box(b, (0.45, 0.6), (-0.08, 0.08), (3.2, 5.4))
-        for (sx, sz) in ((-0.6, 2.6), (0.1, 2.4), (0.5, 2.8), (-0.2, 2.85)):
-            k.box(b, (sx, sx + 0.35), (-0.52, 0.52), (sz, sz + 0.3))
-        for sz in (3.5, 4.4, 5.0):
-            k.box(b, (0.7, 1.0), (-0.27, 0.27), (sz, sz + 0.3))
-        k.box("#111111", (1.3, 1.45), (-0.3, 0.3), (5.75, 5.85))
-    elif kind == "lion":
-        t, m = "#C8954A", "#7A4A22"
-        legs(k, t, -0.7, 0.7, 0.3, 0.9, 0.17)
-        k.box(t, (-1.0, 1.0), (-0.45, 0.45), (0.8, 1.6))
-        k.box(m, (0.8, 1.5), (-0.75, 0.75), (1.0, 2.3))
-        k.box(t, (1.4, 2.0), (-0.4, 0.4), (1.3, 2.0))
-        k.box("#3A2A1A", (1.95, 2.05), (-0.12, 0.12), (1.5, 1.65))
-        k.box("#111111", (2.0, 2.02), (-0.3, -0.2), (1.8, 1.9))
-        k.box("#111111", (2.0, 2.02), (0.2, 0.3), (1.8, 1.9))
-        k.box(t, (-1.9, -1.0), (-0.07, 0.07), (1.3, 1.4))
-        k.box(m, (-2.1, -1.85), (-0.12, 0.12), (1.2, 1.5))
-    elif kind == "zebra":
-        w, s = "#F2F2F2", "#1A1A1A"
-        legs(k, w, -0.7, 0.7, 0.3, 1.0, 0.15)
-        k.box(w, (-1.0, 1.0), (-0.45, 0.45), (1.0, 1.9))
-        for x in (-0.8, -0.4, 0.0, 0.4, 0.75):
-            k.box(s, (x, x + 0.16), (-0.47, 0.47), (1.0, 1.92))
-        k.box(w, (0.8, 1.2), (-0.25, 0.25), (1.6, 2.6))
-        k.box(w, (1.1, 1.9), (-0.25, 0.25), (2.1, 2.6))
-        k.box(s, (0.75, 1.15), (-0.08, 0.08), (2.0, 2.75))
-        k.box(s, (1.85, 1.95), (-0.25, 0.25), (2.1, 2.35))
-        k.box(s, (-1.4, -1.0), (-0.05, 0.05), (1.4, 1.5))
-    elif kind == "penguin":
-        k.box("#1A1A1A", (-0.25, 0.25), (-0.22, 0.22), (0.1, 0.9))
-        k.box("#F2F2F2", (0.2, 0.27), (-0.16, 0.16), (0.15, 0.75))
-        k.box("#1A1A1A", (-0.2, 0.2), (-0.18, 0.18), (0.9, 1.2))
-        k.box("#F5A623", (0.2, 0.38), (-0.05, 0.05), (1.0, 1.08))
-        k.box("#F5A623", (-0.05, 0.3), (-0.2, 0.2), (0, 0.1))
-    return k.build(name, coll, loc, rot)
-
-
 def fence(k, x0, y0, x1, y1, h=1.4, gap=None, key="fence"):
     """Post-and-rail fence along an axis-aligned line. gap=(a, b) leaves an
     opening between those coordinates along the line."""
@@ -1029,14 +964,95 @@ def build_airport(coll, rng):
     return plane
 
 
-def build_zoo(coll, rng):
-    zc = coll
+ZOO = (82, 262, -66, 66)        # x0, x1, y0, y1 of the zoo fence
+# Pens: (column, row, ground, sign, [(species, count, actions)], features)
+# columns are x 86-134, 146-194, 206-258; rows 0/1 are north (near / far),
+# rows 2/3 south (near / far) of the main path.
+ZOO_COLS = [(86, 134), (146, 194), (206, 258)]
+ZOO_ROWS = [(6, 30), (38, 62), (-30, -6), (-62, -38)]
+PENS = [
+    (0, 0, "grass", "GIRAFFES & ZEBRAS", [("giraffe", 3, "idle eat walk"), ("zebra", 4, "idle eat")], ["trees"]),
+    (1, 0, "dirt", "ELEPHANTS", [("elephant", 3, "idle eat call walk")], ["pool"]),
+    (2, 0, "sand", "RHINOS & CAMELS", [("rhino", 2, "idle eat"), ("camel", 3, "idle eat rest")], ["rocks"]),
+    (0, 1, "grass", "PENGUINS", [("penguin", 8, "idle walk flap peck")], ["ice"]),
+    (1, 1, "grass", "FLAMINGOS & OSTRICHES", [("flamingo", 6, "idle peck"), ("ostrich", 3, "idle walk peck")],
+     ["pond"]),
+    (2, 1, "grass", "KANGAROOS & TORTOISES", [("kangaroo", 4, "idle eat hop"), ("tortoise", 4, "idle walk eat")],
+     ["trees"]),
+    (0, 2, "sand", "LIONS", [("lion", 4, "idle rest call")], ["rocks"]),
+    (1, 2, "grass", "TIGERS", [("tiger", 2, "idle rest walk")], ["pond", "trees"]),
+    (2, 2, "dirt", "HIPPOS & CROCODILES", [("hippo", 2, "idle call rest"), ("crocodile", 3, "idle rest call")],
+     ["lake"]),
+    (0, 3, "rock", "BEARS", [("brown_bear", 2, "idle eat walk"), ("polar_bear", 2, "idle rest walk")], ["pool"]),
+    (1, 3, "grass", "PANDAS", [("panda", 2, "idle eat rest")], ["bamboo"]),
+    (2, 3, "grass", "GORILLAS, MONKEYS & PARROTS", [("gorilla", 2, "idle eat walk"), ("monkey", 4, "idle eat call"),
+                                                     ("parrot", 4, "idle flap peck")], ["frame", "trees"]),
+]
+
+
+def pen_features(k, kind, a0, a1, b0, b1, rng, blocked):
+    """Scenery inside a pen. Adds the areas animals must keep out of to
+    `blocked`, and avoids what's already there."""
+    cx = (a0 + a1) / 2
+    back = b1 - 7 if b0 > 0 else b0 + 1               # strip along the back fence
+    if kind == "pool":
+        k.box("water", (a1 - 16, a1 - 4), (back, back + 6), (0, 0.1))
+        blocked.append((a1 - 16, a1 - 4, back, back + 6))
+    elif kind == "pond":
+        k.box("water", (a0 + 4, a0 + 14), (back, back + 6), (0, 0.1))
+        blocked.append((a0 + 4, a0 + 14, back, back + 6))
+    elif kind == "lake":                                 # hippos and crocs: big muddy pond
+        k.box("water", (a0 + 14, a1 - 4), (b0 + 3, b1 - 3), (0, 0.1))
+        blocked.append((a0 + 14, a1 - 4, b0 + 3, b1 - 3))
+    elif kind == "ice":                                  # penguin pool with an ice shelf
+        k.box("water", (a0 + 4, a0 + 26), (b0 + 4, b1 - 4), (0, 0.1))
+        k.box("#E9EEF2", (a0 + 26, a0 + 34), (b0 + 4, b1 - 4), (0, 0.6))
+        blocked.append((a0 + 4, a0 + 26, b0 + 4, b1 - 4))
+    elif kind == "rocks":
+        x = a1 - 12
+        k.box("rock", (x, x + 6), (back, back + 5), (0, 2.0))
+        k.box("rock", (x + 2, x + 8), (back + 1, back + 6), (2.0, 3.0))
+        blocked.append((x, x + 8, back, back + 6))
+    elif kind == "trees":
+        placed = 0
+        for x in (a0 + 8, a1 - 8, cx):
+            if placed < 2 and not any(bx0 - 3 < x < bx1 + 3 and by0 - 3 < back + 3 < by1 + 3
+                                      for bx0, bx1, by0, by1 in blocked):
+                tree(k, x, back + 3, rng, 1.1)
+                blocked.append((x - 2, x + 2, back + 1, back + 5))
+                placed += 1
+    elif kind == "bamboo":
+        for i in range(14):
+            x, y = a0 + 3 + rng.random() * 12, back + rng.random() * 5
+            h = 3 + rng.random() * 3
+            k.box("#6E9E3A", (x - 0.12, x + 0.12), (y - 0.12, y + 0.12), (0, h))
+            k.box("leaves", (x - 0.6, x + 0.6), (y - 0.6, y + 0.6), (h - 0.6, h + 0.2))
+        blocked.append((a0 + 2, a0 + 16, back - 1, back + 6))
+    elif kind == "frame":                                # climbing frame for the apes
+        x = cx + 4
+        for dx in (0, 6):
+            for dy in (0, 4):
+                k.box("wood_dark", (x + dx - 0.2, x + dx + 0.2), (back + dy - 0.2, back + dy + 0.2), (0, 5))
+        k.box("wood", (x - 0.4, x + 6.4), (back - 0.4, back + 4.4), (3.0, 3.3))
+        k.box("wood_dark", (x - 0.2, x + 6.2), (back + 1.9, back + 2.1), (4.9, 5.1))
+        blocked.append((x - 1, x + 7, back - 1, back + 5))
+
+
+def build_zoo(coll, rng, with_animals=True):
     k = Kit()
-    x0, x1, y0, y1 = 82, 200, -45, 66
-    k.box("dirt", (x0, x1), (-2, 2), (0, 0.04))                     # main path
-    k.box("dirt", (138, 142), (y0, -2), (0, 0.04))
-    k.box("dirt", (138, 142), (2, y1), (0, 0.04))
-    k.box("dirt", (78, 82), (-2, 2), (0, 0.04))
+    x0, x1, y0, y1 = ZOO
+    # Paths: main E-W path, N-S paths between the columns, and E-W side
+    # paths between the near and far pens. Nothing overlaps (coplanar boxes
+    # shade black in Cycles), so the side paths stop at the N-S paths.
+    k.box("dirt", (78, x1), (-2, 2), (0, 0.04))
+    ns = [(ZOO_COLS[i][1] + 4, ZOO_COLS[i + 1][0] - 4) for i in range(2)]
+    for p0, p1 in ns:
+        k.box("dirt", (p0, p1), (y0, -2), (0, 0.04))
+        k.box("dirt", (p0, p1), (2, y1), (0, 0.04))
+    stops = [x0] + [v for p in ns for v in p] + [x1]
+    for y in (34, -34):
+        for i in range(0, len(stops), 2):
+            k.box("dirt", (stops[i], stops[i + 1]), (y - 2, y + 2), (0, 0.04))
     fence(k, x0, y0, x1, y0)
     fence(k, x0, y1, x1, y1)
     fence(k, x1, y0, x1, y1)
@@ -1048,54 +1064,67 @@ def build_zoo(coll, rng):
     k.box("#2F5E33", (x0 - 0.65, x0 - 0.5), (-3.2, 3.2), (5.2, 6.4))
     k.text("ZOO", "#F2C230", "-X", x0 - 0.65, 0, 5.8, 1.2)
     k.box("#F2C230", (x0 - 1.0, x0 + 1.0), (-4.2, 4.2), (6.6, 6.9))
-    # enclosures: (x range, y range, ground, animal, count)
-    pens = [((86, 134), (6, 41), "grass", "giraffe", 3),
-            ((146, 194), (6, 41), "dirt", "elephant", 2),
-            ((86, 134), (-41, -6), "sand", "lion", 3),
-            ((146, 194), (-41, -6), "grass", "zebra", 4)]
-    for (a0, a1), (b0, b1), ground, kind, n in pens:
+    animals = []
+    for col, row, ground, sign, residents, features in PENS:
+        (a0, a1), (b0, b1) = ZOO_COLS[col], ZOO_ROWS[row]
         k.box(ground, (a0, a1), (b0, b1), (0, 0.05))
-        fence(k, a0, b0, a1, b0, 1.6, key="wood_dark")
-        fence(k, a0, b1, a1, b1, 1.6, key="wood_dark")
-        fence(k, a0, b0, a0, b1, 1.6, key="wood_dark")
-        fence(k, a1, b0, a1, b1, 1.6, key="wood_dark")
-        sign_y = b1 + 0.2 if b0 < 0 else b0 - 0.2
-        face = "+Y" if b0 < 0 else "-Y"
+        for fx0, fy0, fx1, fy1 in ((a0, b0, a1, b0), (a0, b1, a1, b1), (a0, b0, a0, b1), (a1, b0, a1, b1)):
+            fence(k, fx0, fy0, fx1, fy1, 1.6, key="wood_dark")
+        # sign on the fence that faces the path (north pens face south)
+        north = b0 > 0
+        sy = b0 - 0.2 if north else b1 + 0.2
+        sy2 = sy - 0.1 if north else sy + 0.1
         cx = (a0 + a1) / 2
-        k.box("wood", (cx - 2.2, cx + 2.2), sorted((sign_y, sign_y + (0.1 if b0 < 0 else -0.1))), (1.8, 2.8))
-        k.text(kind.upper() + "S", "#FFFFFF", face, sign_y + (0.1 if b0 < 0 else -0.1), cx, 2.3, 0.55)
-        for i in range(n):
-            ax = a0 + 6 + (a1 - a0 - 12) * (i + rng.random() * 0.5) / n
-            ay = b0 + 6 + (b1 - b0 - 12) * rng.random()
-            animal(kind, f"{kind}_{i}", zc, (ax, ay, 0.05), rng.uniform(0, 360))
-        if kind == "lion":
-            k.box("rock", (a0 + 25, a0 + 31), (b0 + 20, b0 + 26), (0, 2.0))
-            k.box("rock", (a0 + 27, a0 + 33), (b0 + 22, b0 + 27), (2.0, 3.0))
-        if kind == "elephant":
-            k.box("water", (a1 - 16, a1 - 5), (b1 - 12, b1 - 4), (0, 0.1))
-    for y in (-49, 70):
-        for x in range(92, 196, 14):
+        half = 0.19 * len(sign) + 0.6
+        k.box("wood", (cx - half, cx + half), sorted((sy, sy2)), (1.8, 2.8))
+        k.text(sign, "#FFFFFF", "-Y" if north else "+Y", sy2, cx, 2.3, 0.55)
+        blocked = []
+        for f in features:
+            pen_features(k, f, a0, a1, b0, b1, rng, blocked)
+        if with_animals:
+            animals.append((residents, (a0 + 2.5, a1 - 2.5, b0 + 2.5, b1 - 2.5), blocked,
+                            "ice" in features and (a0 + 26, a0 + 34),
+                            "lake" in features and (a0 + 14, a1 - 4, b0 + 3, b1 - 3)))
+    for y in (-70, 70):
+        for x in range(92, x1, 14):
             tree(k, x, y, rng)
-    k.build("zoo_grounds", zc)
-    return zc
+    k.build("zoo_grounds", coll)
+    for residents, area, blocked, ice, lake in animals:
+        place_animals(coll, residents, area, blocked, ice, lake, rng)
+    return coll
 
 
-def build_penguins(coll, rng):
-    k = Kit()
-    # pool just outside the main pens, north of the gate
-    x0, x1, y0, y1 = 88, 106, 48, 62
-    k.box("#E9EEF2", (x0, x1), (y0, y1), (0, 0.4))
-    k.box("water", (x0 + 1, x1 - 6), (y0 + 1, y1 - 1), (0.3, 0.42))
-    k.box("#E9EEF2", (x1 - 5, x1 - 1), (y0 + 1, y1 - 1), (0.4, 1.0))
-    fence(k, x0, y0, x1, y0, 1.2, key="steel")
-    fence(k, x0, y1, x1, y1, 1.2, key="steel")
-    fence(k, x1, y0, x1, y1, 1.2, key="steel")
-    fence(k, x0, y0, x0, y1, 1.2, key="steel")
-    k.box("wood", (x0 + 6, x0 + 10), (y0 - 0.3, y0 - 0.2), (1.4, 2.2))
-    k.text("PENGUINS", "#FFFFFF", "-Y", y0 - 0.3, x0 + 8, 1.8, 0.45)
-    k.build("penguin_pool", coll)
-    for i in range(6):
-        animal("penguin", f"penguin_{i}", coll, (x1 - 4.5 + (i % 2) * 1.5, y0 + 2.5 + i * 1.7, 1.0), rng.uniform(140, 220))
+def place_animals(coll, residents, area, blocked, ice, lake, rng):
+    """Scatter rigged animals over a pen, clear of scenery and each other,
+    each looping one of its actions at its own phase."""
+    sys.path.insert(0, os.path.abspath(ANIMAL_DIR))
+    import build_animal as ba  # noqa: E402
+    x0, x1, y0, y1 = area
+    taken = []
+    for sid, count, acts in residents:
+        acts = acts.split()
+        r = {"elephant": 3.5, "giraffe": 2.5, "hippo": 3, "rhino": 3, "crocodile": 3, "camel": 2.5}.get(sid, 1.8)
+        for i in range(count):
+            wallow = lake and i % 2 == 1
+            for _ in range(200):
+                x, y = rng.uniform(x0 + r, x1 - r), rng.uniform(y0 + r, y1 - r)
+                if sid == "penguin" and i % 2 == 0 and ice:          # half the colony on the ice shelf
+                    x = rng.uniform(ice[0] + 1, ice[1] - 1)
+                if wallow:                                          # half the hippos and crocs in the water
+                    x, y = rng.uniform(lake[0] + r, lake[1] - r), rng.uniform(lake[2] + r, lake[3] - r)
+                    if all(math.hypot(x - tx, y - ty) > r + tr for tx, ty, tr in taken):
+                        break
+                    continue
+                clear = all(not (bx0 - r < x < bx1 + r and by0 - r < y < by1 + r) for bx0, bx1, by0, by1 in blocked)
+                if clear and all(math.hypot(x - tx, y - ty) > r + tr for tx, ty, tr in taken):
+                    break
+            taken.append((x, y, r))
+            z = 0.6 if ice and ice[0] < x < ice[1] else 0.05
+            if wallow:
+                z = {"hippo": -1.0, "crocodile": -0.25}.get(sid, 0)
+            rig, body = ba.build_animal(sid, (x, y, z), coll, rng.uniform(0, 360), f"{sid}_{i}")
+            valid = [a for a in acts if f"{sid}_{a}" in bpy.data.actions] or ["idle"]
+            ba.play(rig, f"{sid}_{valid[i % len(valid)]}", rng.randrange(0, 120))
 
 
 # ---------------------------------------------------------------------------
@@ -1288,7 +1317,7 @@ def build_environment():
     sc.collection.objects.link(so)
 
     k = Kit()
-    k.box("grass", (-220, 240), (-220, 140), (-0.2, 0.0))
+    k.box("grass", (-220, 290), (-220, 140), (-0.2, 0.0))
     k.build("ground", sc.collection)
 
 
@@ -1298,7 +1327,8 @@ CAMERAS = {  # name: (location, target, lens)
     "cam_high_street": ((14, -6, 2.2), (36, 10, 4), 24),
     "cam_civic": ((10, -71, 4.5), (30, -52, 4), 24),
     "cam_airport": ((-70, -90, 26), (-5, -140, 2), 28),
-    "cam_zoo": ((76, -14, 14), (125, 15, 2), 28),
+    "cam_zoo": ((97, -1, 6.5), (126, 21, 1.2), 22),
+    "cam_zoo_wide": ((96, -40, 22), (160, 14, 0), 24),
 }
 
 
@@ -1377,7 +1407,6 @@ def build(with_cast=True, seed=7):
     plane = build_airport(c_air, rng)
     takeoff(plane)
     build_zoo(c_zoo, rng)
-    build_penguins(c_zoo, rng)
     build_parked(c_veh, rng)
     build_traffic(c_veh, c_routes)
     c_routes.hide_render = True

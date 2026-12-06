@@ -3,15 +3,16 @@
 `build_town.py` builds the whole town in Blender from code, in the voxel style of the concept
 art: brick and timber houses with stepped roofs, cube trees, asphalt roads with yellow dashes,
 raised sidewalks, street lamps and hedges. It also places the 24 characters from
-`../blockworld-character` at their workplaces.
+`../blockworld-character` at their workplaces, and stocks the zoo with the rigged animals
+from `../blockworld-animals`.
 
 ![town](previews/town_sheet.jpg)
 
 ## Run it
 
 In Blender (4.2 or newer, tested on 5.3): open `build_town.py` in the Scripting tab and press
-**Run Script**. The script clears the current scene first. `../blockworld-character` must sit
-next to this folder.
+**Run Script**. The script clears the current scene first. `../blockworld-character` and
+`../blockworld-animals` must sit next to this folder.
 
 Headless:
 
@@ -42,12 +43,32 @@ The scene is organised into collections under **Town**, each listed below.
 | Street Props | Street lamps (lit), bus stops, benches, cones, school goal posts |
 | Vehicles | Parked cars, a delivery van, police car, fire engine, ambulance, taxi and airport bus, plus moving traffic |
 | Airport | Runway with markings, taxiways, apron, terminal, control tower, hangar, windsock and three airliners |
-| Zoo | Gate, paths, and fenced pens with giraffes, elephants (and pool), lions (and rocks) and zebras, plus a penguin pool |
+| Zoo | Gate, paths and 12 themed pens holding 67 rigged animals of 20 species (see below) |
 | Cast | The 24 characters at their workplaces, each playing idle, walk or wave |
-| Cameras | `cam_street` (eye level, like the concept), `cam_aerial`, `cam_high_street`, `cam_civic`, `cam_airport`, `cam_zoo` |
+| Cameras | `cam_street` (eye level, like the concept), `cam_aerial`, `cam_high_street`, `cam_civic`, `cam_airport`, `cam_zoo`, `cam_zoo_wide` |
 
-Each building, vehicle and animal is its own named object, so you can move, delete or duplicate
+Each building and vehicle is its own named object, and each animal is its own rig, so you can move, delete or duplicate
 it freely. Trees, hedges and street props are joined into one object each to keep the scene light.
+
+## The zoo
+
+The zoo sits east of the town (x 82–262). The gate faces the high street. A main path runs
+east–west, with two cross paths and two side paths between the pens. Each pen has a sign on its
+path side:
+
+| North of the main path | | |
+|---|---|---|
+| Penguins (pool and ice shelf) | Flamingos & ostriches (pond) | Kangaroos & tortoises |
+| Giraffes & zebras | Elephants (pool) | Rhinos & camels (rocks) |
+| **South of the main path** | | |
+| Lions (rocks) | Tigers (pond) | Hippos & crocodiles (lake, some wallowing) |
+| Bears: brown and polar (pool) | Pandas (bamboo) | Gorillas, monkeys & parrots (climbing frame) |
+
+Pen contents are the `PENS` table in `build_town.py`: species, head count and the actions to
+choose from. Every animal loops one action (idle, eat, rest, call, walk, peck…) through an NLA
+strip that starts at a random point in the cycle, so herds don't move in step. To change what an
+animal does, select its rig and swap the strip's action in the NLA editor. Walking animals walk on
+the spot until you animate the rig object along a path.
 
 ## Built-in animation (frames 1–720, 24 fps)
 
@@ -79,7 +100,14 @@ bt.house("house_extra", coll, (x, y, 0), 0, random.Random(1))
 bt.shop("shop_florist", coll, (x, y, 0), 0, 8, "FLOWERS", "#E91E63", "#E91E63")
 bt.civic("library", coll, (x, y, 0), 180, 18, 12, 2, "brick_tan", "LIBRARY", "#2B3F78")
 bt.vehicle("car_new", coll, "car", "#1F5FA8", (x, y, 0), 90)   # car, police, taxi, van, ambulance, bus, fire
-bt.animal("giraffe", "giraffe_new", coll, (x, y, 0), 45)       # elephant, giraffe, lion, zebra, penguin
+```
+
+Animals come from `../blockworld-animals`:
+
+```python
+import build_animal as ba
+rig, body = ba.build_animal("giraffe", (x, y, 0.05), coll, 45, "giraffe_new")
+ba.play(rig, "giraffe_eat", offset=20)
 ```
 
 ## Notes
@@ -87,4 +115,3 @@ bt.animal("giraffe", "giraffe_new", coll, (x, y, 0), 45)       # elephant, giraf
 * Walls, roofs, grass and roads use procedural voxel textures (snapped noise and brick nodes),
   so the town needs no image files. Those textures don't carry over to glTF. A web version of
   the town would need them baked first.
-* The animals aren't rigged. They're single objects you can move and rotate with keyframes.
