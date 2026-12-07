@@ -44,7 +44,7 @@ The scene is organised into collections under **Town**, each listed below.
 | Vehicles | Parked cars, a delivery van, police car, fire engine, ambulance, taxi and airport bus, plus moving traffic |
 | Airport | Runway with markings, taxiways, apron, terminal, control tower, hangar, windsock and three airliners |
 | Zoo | Gate, paths and 12 themed pens holding 67 rigged animals of 20 species (see below) |
-| Cast | The 24 characters at their workplaces, each playing idle, walk or wave |
+| Cast | The 24 characters at their workplaces, each playing idle, walk or wave. They carry the full set of motions and the lip-sync face from `../blockworld-character`, so `motions.perform()` and `lipsync.say()` work on them directly. |
 | Cameras | `cam_street` (eye level, like the concept), `cam_aerial`, `cam_high_street`, `cam_civic`, `cam_airport`, `cam_zoo`, `cam_zoo_wide` |
 
 Each building and vehicle is its own named object, and each animal is its own rig, so you can move, delete or duplicate

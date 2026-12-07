@@ -3,7 +3,8 @@ Build the whole cast (cast.py) into one Blender file.
 
 Every character gets its own collection (named after the character) holding
 its rig `rig_<id>` and mesh `body_<id>`. All rigs share the same animation
-actions: idle, walk, run, sit, lie, wave (children: child_idle, ...).
+actions: idle, walk, run, sit, lie, wave and the motions in motions.py
+(children: child_idle, ...).
 
 Headless:
   blender --background --python build_cast.py -- \
@@ -117,12 +118,102 @@ def compose_sheet(row_imgs, out_path):
     return out_path
 
 
+MOTION_SHOTS = [  # (action, frame) for the motions sheet
+    ("talk", 26), ("talk_excited", 12), ("point", 20), ("shrug", 12), ("nod", 6), ("shake_head", 5),
+    ("think", 10), ("cheer", 6), ("clap", 1), ("dance", 13), ("cower", 3), ("look_around", 20),
+    ("pick_up", 20), ("carry", 7), ("sit_chair", 1), ("type", 5), ("drive", 20), ("push", 9),
+    ("throw", 9), ("salute", 15), ("kneel", 1), ("jump", 15), ("climb", 13), ("fall", 9),
+    ("fall", 36), ("get_up", 12), ("get_up", 26), ("fall_back", 30)]
+
+
+def _grid(shots, out_path, cols, font_size=16):
+    from PIL import Image, ImageDraw, ImageFont
+    ims = [(Image.open(p).convert("RGB"), label) for p, label in shots]
+    w, h = ims[0][0].size
+    sheet = Image.new("RGB", (cols * w, math.ceil(len(ims) / cols) * h), (183, 187, 194))
+    d = ImageDraw.Draw(sheet)
+    font = ImageFont.truetype(bc.FONT_PATH, font_size)
+    for i, (im, label) in enumerate(ims):
+        x, y = (i % cols) * w, (i // cols) * h
+        sheet.paste(im, (x, y))
+        tw = d.textlength(label, font=font)
+        d.rounded_rectangle((x + 6, y + 6, x + 22 + tw, y + 12 + font_size + 4), radius=10, fill=(70, 74, 82))
+        d.text((x + 14, y + 8), label, fill=(245, 245, 245), font=font)
+    sheet.save(out_path, quality=88)
+    return out_path
+
+
+def render_extras(rigs, cam, out_dir, face_id="everyday", motion_id="police"):
+    """faces_sheet.jpg: every expression and mouth shape.
+    motions_sheet.jpg: a key pose of every motion from motions.py."""
+    import shutil
+    os.makedirs(out_dir, exist_ok=True)
+    sc = bpy.context.scene
+    by_id = {spec["id"]: (rig, body) for _, spec, rig, body in rigs}
+    tmp = os.path.join(out_dir, "_tmp")
+    os.makedirs(tmp, exist_ok=True)
+
+    def solo(rig_id):
+        for _, spec, rig, body in rigs:
+            rig.hide_render = body.hide_render = spec["id"] != rig_id
+        rig, _ = by_id[rig_id]
+        saved = rig.location.copy()
+        rig.location = (0, 0, 0)
+        return rig, saved
+
+    def shoot(name):
+        sc.render.filepath = os.path.join(tmp, name + ".png")
+        bpy.ops.render.render(write_still=True)
+        return sc.render.filepath
+
+    # Faces
+    rig, saved = solo(face_id)
+    bc.rest_pose(rig)
+    head = rig.pose.bones["head"]
+    sc.render.resolution_x = sc.render.resolution_y = 220
+    lens = cam.data.lens
+    cam.data.lens = 70
+    bc.aim_camera(cam, -10, 5, 2.6, Vector((0, 0, rig.data.bones["head"].head_local.z + 0.25)))
+    shots = []
+    for i, e in enumerate(bc.EXPRESSIONS):
+        head["expression"], head["mouth"] = i, bc.MOUTHS.index(bc.EXPRESSION_MOUTH[e] or "rest")
+        bpy.context.view_layer.update()
+        shots.append((shoot(f"e{i}"), f"{i} {e}"))
+    head["expression"] = 0
+    for i, m in enumerate(bc.MOUTHS):
+        head["mouth"] = i
+        bpy.context.view_layer.update()
+        shots.append((shoot(f"m{i}"), f"mouth {i} {m}"))
+    head["mouth"] = 0
+    rig.location = saved
+    _grid(shots, os.path.join(out_dir, "faces_sheet.jpg"), 10, 14)
+
+    # Motions
+    rig, saved = solo(motion_id)
+    sc.render.resolution_x = sc.render.resolution_y = 300
+    shots = []
+    for act, frame in MOTION_SHOTS:
+        bc.assign_action(rig, act)
+        sc.frame_set(frame)
+        bc.aim_camera(cam, -45, 10, 7.0, Vector((0, 0, 0.95)))
+        shots.append((shoot(f"p_{act}_{frame}"), act.replace("_", " ")))
+    bc.assign_action(rig, "idle")
+    sc.frame_set(1)
+    rig.location = saved
+    cam.data.lens = lens
+    for _, spec, rig, body in rigs:
+        rig.hide_render = body.hide_render = False
+    _grid(shots, os.path.join(out_dir, "motions_sheet.jpg"), 7)
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     p = argparse.ArgumentParser()
     p.add_argument("--save", help="write the cast .blend here")
     p.add_argument("--render", help="render the labelled line-up sheet into this folder")
     p.add_argument("--glb", help="export one .glb per character into this folder")
+    p.add_argument("--extras", help="render the faces and motions sheets into this folder")
     p.add_argument("--engine", default="EEVEE", choices=["EEVEE", "CYCLES"])
     p.add_argument("--samples", type=int, default=48)
     return p.parse_args(argv)
@@ -135,6 +226,8 @@ def main():
     bc.set_engine(args.engine, args.samples)
     if args.render:
         render_rows(rigs, cam, args.render)
+    if args.extras:
+        render_extras(rigs, cam, args.extras)
     if args.glb:
         for _, spec, rig, body in rigs:
             bc.export_glb(rig, body, os.path.join(args.glb, f"{spec['id']}.glb"))

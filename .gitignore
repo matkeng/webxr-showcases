@@ -130,3 +130,6 @@ dist
 .pnp.*
 
 .DS_Store
+# Python / Blender
+__pycache__/
+*.blend1

@@ -6,10 +6,13 @@ Builds a blocky character from a *spec* (see cast.py for the 24 cast members):
     printed text) with soft toy-like bevels,
   * an armature (root > hips > torso > head, arms and legs with elbows and
     knees). Every vertex is weighted 1.0 to exactly one bone (rigid skinning),
-  * a face texture atlas with 5 expressions, switched by the keyframable
-    custom property  pose.bones["head"]["expression"]  (0..4),
-  * shared animation actions: idle, walk, run, sit, lie, wave (in place,
-    cyclic). Children use the "child_" versions, sized for shorter legs.
+  * a two-layer pixel face: eyes and brows (19 expressions) and a mouth
+    decal (18 shapes: the 9 lip-sync visemes plus emotive mouths), switched
+    by the keyframable custom properties  pose.bones["head"]["expression"]
+    and  pose.bones["head"]["mouth"]. See lipsync.py for dialogue,
+  * shared animation actions: idle, walk, run, sit, lie, wave, plus the
+    extra motions in motions.py (talk, point, pick_up, drive, climb, fall
+    ...). Children use the "child_" versions, sized for shorter legs.
 
 Usage
 -----
@@ -31,12 +34,36 @@ import bpy  # noqa: I001  (bpy must be imported before bmesh)
 import bmesh
 from mathutils import Matrix, Vector
 
+try:  # so motions.py / lipsync.py next to this file can be imported
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+except NameError:
+    pass
+
 # One "pixel" (P) = 1/16 of a block = 6.25 cm. Adults are 32 px = 2 m tall,
 # stand on their own origin and face -Y.
 P = 1.0 / 16.0
 
-EXPRESSIONS = ["neutral", "happy", "surprised", "wink", "blink"]
+# Eyes and brows. The first five keep their original numbers.
+EXPRESSIONS = ["neutral", "happy", "surprised", "wink", "blink", "sad", "angry", "worried", "scared",
+               "sleepy", "laugh", "love", "dizzy", "determined", "confused",
+               "look_left", "look_right", "look_up", "look_down"]
+# Mouth shapes. "rest" draws no mouth (the cast's normal look). The next eight
+# are the lip-sync visemes (Rhubarb Lip Sync / Preston Blair letters A-H):
+#   mbp  A  closed lips: M B P       ee  B  teeth, slightly open: EE S T K
+#   eh   C  open: EH AE               aa  D  wide open: AA
+#   oh   E  rounded: AO ER            oo  F  puckered: OO W Q
+#   fv   G  top teeth on lip: F V     l   H  tongue up: L
+MOUTHS = ["rest", "mbp", "ee", "eh", "aa", "oh", "oo", "fv", "l",
+          "smile", "grin", "frown", "o", "flat", "smirk", "grimace", "tongue", "wavy"]
+# The mouth an expression brings with it (Animator.face(..., mouth="auto")).
+# None: leave the mouth as it is (blinks and glances).
+EXPRESSION_MOUTH = {"neutral": "rest", "happy": "rest", "surprised": "o", "wink": "smirk", "blink": None,
+                    "sad": "frown", "angry": "grimace", "worried": "wavy", "scared": "wavy", "sleepy": "rest",
+                    "laugh": "grin", "love": "smile", "dizzy": "wavy", "determined": "flat",
+                    "confused": "smirk", "look_left": None, "look_right": None, "look_up": None,
+                    "look_down": None}
 FACE_RES = 16
+MOUTH_ROWS = 8          # the mouth decal covers the lower half of the face
 
 BODY_TYPES = {
     "adult": dict(leg=12, torso=12, head=8, hand=2.5, shoulder_drop=2.0),
@@ -173,14 +200,17 @@ def camo_material():
     return mat
 
 
-def face_material(name, atlas, rig):
+def face_material(name, atlas, rig, prop="expression", count=None, alpha=False):
+    """Pixel-art atlas material. A driver on the Mapping node shifts the UVs
+    to cell `pose.bones["head"][prop]` of the atlas."""
+    count = count or len(EXPRESSIONS)
     mat = plastic_material(name, "#E2B98F")
     nt = mat.node_tree
     bsdf = nt.nodes["Principled BSDF"]
     uv = nt.nodes.new("ShaderNodeTexCoord")
     mapping = nt.nodes.new("ShaderNodeMapping")
-    mapping.name = "ExpressionMapping"
-    mapping.inputs["Scale"].default_value[0] = 1.0 / len(EXPRESSIONS)
+    mapping.name = "ExpressionMapping" if prop == "expression" else "MouthMapping"
+    mapping.inputs["Scale"].default_value[0] = 1.0 / count
     tex = nt.nodes.new("ShaderNodeTexImage")
     tex.image = atlas
     tex.interpolation = "Closest"
@@ -188,8 +218,13 @@ def face_material(name, atlas, rig):
     nt.links.new(uv.outputs["UV"], mapping.inputs["Vector"])
     nt.links.new(mapping.outputs["Vector"], tex.inputs["Vector"])
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    if alpha:
+        nt.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+        if hasattr(mat, "surface_render_method"):
+            mat.surface_render_method = "DITHERED"
+        mat.use_backface_culling = True
 
-    # Driver: mapping offset = expression / N  -> picks a cell of the atlas.
+    # Driver: mapping offset = index / N  -> picks a cell of the atlas.
     fc = mapping.inputs["Location"].driver_add("default_value", 0)
     drv = fc.driver
     drv.type = "SCRIPTED"
@@ -198,8 +233,8 @@ def face_material(name, atlas, rig):
     var.type = "SINGLE_PROP"
     var.targets[0].id_type = "OBJECT"
     var.targets[0].id = rig
-    var.targets[0].data_path = 'pose.bones["head"]["expression"]'
-    drv.expression = f"e*{1.0 / len(EXPRESSIONS)}"
+    var.targets[0].data_path = f'pose.bones["head"]["{prop}"]'
+    drv.expression = f"round(e)*{1.0 / count}"
     return mat
 
 
@@ -207,60 +242,212 @@ def face_material(name, atlas, rig):
 # Face texture atlas
 # ---------------------------------------------------------------------------
 def face_pixels(expr, lashes=False):
-    """Black pixels (col, row) of a 16x16 face, row 0 = bottom."""
-    px = set()
+    """Pixels of the eyes and brows of a 16x16 face: {(col, row): colour key},
+    row 0 = bottom, col 0 = the viewer's left. Keys: ink, brow, red."""
+    px = {}
 
-    def rect(c0, c1, r0, r1):
+    def rect(c0, c1, r0, r1, key="ink"):
         for c in range(c0, c1 + 1):
             for r in range(r0, r1 + 1):
-                px.add((c, r))
+                px[(c, r)] = key
 
-    le, re = (3, 5), (10, 12)
-    rows = (6, 8)
+    def dots(pts, key="ink"):
+        for p in pts:
+            px[p] = key
+
+    le, re = (3, 5), (10, 12)       # eye columns
     open_l = open_r = True
-    if expr == "neutral":
-        rect(*le, *rows)
-        rect(*re, *rows)
+
+    def eyes(r0=6, r1=8, shift=0):
+        rect(le[0] + shift, le[1] + shift, r0, r1)
+        rect(re[0] + shift, re[1] + shift, r0, r1)
+
+    def brows(left, right):
+        """left / right: rows of the brow's 4 columns, outer to inner."""
+        for i, row in enumerate(left):
+            px[(2 + i, row)] = "brow"
+        for i, row in enumerate(right):
+            px[(13 - i, row)] = "brow"
+
+    if expr in ("neutral", "look_left", "look_right", "look_up", "look_down"):
+        shift = {"look_left": 1, "look_right": -1}.get(expr, 0)   # the character's own left
+        r0 = {"look_up": 7, "look_down": 5}.get(expr, 6)
+        eyes(r0, r0 + 2, shift)
     elif expr == "happy":  # ^ ^
         open_l = open_r = False
         for c0 in (le[0], re[0]):
-            px.update({(c0, 6), (c0, 7), (c0 + 1, 7), (c0 + 1, 8), (c0 + 2, 7), (c0 + 2, 6)})
-    elif expr == "surprised":
-        rect(*le, *rows)
-        rect(*re, *rows)
-        rect(7, 8, 2, 4)
+            dots([(c0, 6), (c0, 7), (c0 + 1, 7), (c0 + 1, 8), (c0 + 2, 7), (c0 + 2, 6)])
+    elif expr == "surprised":       # tall eyes, raised brows
+        eyes(5, 8)
+        brows((10, 10, 10, 10), (10, 10, 10, 10))
     elif expr == "wink":  # square eye + "<"
         open_r = False
-        rect(*le, *rows)
+        rect(*le, 6, 8)
         c0 = re[0]
-        px.update({(c0 + 2, 9), (c0 + 1, 8), (c0, 7), (c0 + 1, 6), (c0 + 2, 5)})
+        dots([(c0 + 2, 9), (c0 + 1, 8), (c0, 7), (c0 + 1, 6), (c0 + 2, 5)])
     elif expr == "blink":
         open_l = open_r = False
         rect(le[0], le[1], 6, 6)
         rect(re[0], re[1], 6, 6)
+    elif expr == "sad":             # brows up in the middle, eyes low
+        eyes(5, 7)
+        brows((9, 9, 10, 10), (9, 9, 10, 10))
+    elif expr == "angry":           # brows down in the middle, narrowed eyes
+        eyes(6, 7)
+        brows((10, 10, 9, 9), (10, 10, 9, 9))
+    elif expr == "worried":
+        eyes(6, 8)
+        brows((9, 9, 10, 10), (9, 9, 10, 10))
+    elif expr == "scared":          # small pupils, worried brows
+        rect(le[0] + 1, le[1], 6, 7)
+        rect(re[0], re[1] - 1, 6, 7)
+        brows((9, 10, 10, 10), (9, 10, 10, 10))
+    elif expr == "sleepy":          # half-closed lids
+        open_l = open_r = False
+        eyes(6, 7)
+        for c in (le[0], le[1], re[0], re[1]):
+            px.pop((c, 7), None)
+    elif expr == "laugh":           # > <
+        open_l = open_r = False
+        dots([(le[0], 9), (le[0] + 1, 8), (le[0] + 2, 7), (le[0] + 1, 6), (le[0], 5)])
+        dots([(re[1], 9), (re[1] - 1, 8), (re[1] - 2, 7), (re[1] - 1, 6), (re[1], 5)])
+    elif expr == "love":            # heart eyes
+        open_l = open_r = False
+        for c in (2, 9):
+            dots([(c, 8), (c + 1, 8), (c + 3, 8), (c + 4, 8)], "red")
+            rect(c, c + 4, 7, 7, "red")
+            rect(c + 1, c + 3, 6, 6, "red")
+            dots([(c + 2, 5)], "red")
+    elif expr == "dizzy":           # X X
+        open_l = open_r = False
+        for c in (le[0], re[0]):
+            dots([(c, 6), (c + 2, 6), (c + 1, 7), (c, 8), (c + 2, 8)])
+    elif expr == "determined":      # low flat brows, narrowed eyes
+        eyes(6, 7)
+        brows((9, 9, 9, 9), (9, 9, 9, 9))
+    elif expr == "confused":        # one brow up, one eye squinting
+        rect(*le, 6, 8)
+        rect(*re, 6, 7)
+        brows((10, 10, 10, 10), (9, 9, 9, 9))
+    else:
+        raise ValueError(f"unknown expression {expr}")
     if lashes:
         if open_l:
-            px.add((le[0] - 1, 9))
+            px[(le[0] - 1, 9)] = "ink"
         if open_r:
-            px.add((re[1] + 1, 9))
+            px[(re[1] + 1, 9)] = "ink"
     return px
 
 
-def build_face_atlas(name, skin_hex, lashes=False):
-    w, h = FACE_RES * len(EXPRESSIONS), FACE_RES
-    img = bpy.data.images.new(name, w, h, alpha=False)
-    skin = hex_rgba(skin_hex, linear=False)  # byte image stores sRGB
-    ink = (0.03, 0.03, 0.03, 1.0)
+def mouth_pixels(name):
+    """Pixels of a mouth shape on the lower half of the face (16 x 8):
+    {(col, row): colour key}. Keys: ink, dark (inside), teeth, tongue."""
+    px = {}
+
+    def rect(c0, c1, r0, r1, key):
+        for c in range(c0, c1 + 1):
+            for r in range(r0, r1 + 1):
+                px[(c, r)] = key
+
+    def dots(pts, key="ink"):
+        for p in pts:
+            px[p] = key
+
+    if name == "rest":
+        pass
+    elif name == "mbp":                         # lips pressed together
+        rect(6, 9, 3, 3, "ink")
+    elif name == "ee":                          # teeth showing, barely open
+        rect(5, 10, 2, 3, "dark")
+        rect(6, 9, 3, 3, "teeth")
+    elif name == "eh":                          # open
+        rect(5, 10, 1, 3, "dark")
+        rect(6, 9, 3, 3, "teeth")
+    elif name == "aa":                          # wide open
+        rect(5, 10, 0, 4, "dark")
+        rect(6, 9, 4, 4, "teeth")
+        rect(6, 9, 0, 0, "tongue")
+    elif name == "oh":                          # rounded
+        rect(6, 9, 1, 4, "dark")
+        rect(5, 10, 2, 3, "dark")
+        rect(7, 8, 1, 1, "tongue")
+    elif name == "oo":                          # puckered
+        rect(7, 8, 1, 3, "dark")
+        dots([(6, 2), (9, 2)])
+    elif name == "fv":                          # top teeth on the lower lip
+        rect(6, 9, 3, 3, "teeth")
+        rect(6, 9, 2, 2, "ink")
+    elif name == "l":                           # open, tongue behind the teeth
+        rect(5, 10, 1, 3, "dark")
+        rect(6, 9, 3, 3, "teeth")
+        rect(7, 8, 1, 2, "tongue")
+    elif name == "smile":
+        dots([(5, 3), (6, 2), (7, 2), (8, 2), (9, 2), (10, 3)])
+    elif name == "grin":                        # big open smile
+        rect(5, 10, 3, 3, "teeth")
+        rect(6, 9, 2, 2, "dark")
+        rect(7, 8, 1, 1, "tongue")
+        dots([(4, 4), (11, 4)])
+    elif name == "frown":
+        dots([(5, 1), (6, 2), (7, 2), (8, 2), (9, 2), (10, 1)])
+    elif name == "o":
+        rect(7, 8, 1, 3, "dark")
+    elif name == "flat":
+        rect(5, 10, 2, 2, "ink")
+    elif name == "smirk":
+        dots([(5, 2), (6, 2), (7, 2), (8, 2), (9, 3), (10, 3)])
+    elif name == "grimace":                     # clenched teeth
+        rect(4, 11, 2, 3, "teeth")
+        dots([(4, 2), (4, 3), (11, 2), (11, 3), (6, 2), (6, 3), (9, 2), (9, 3)])
+    elif name == "tongue":
+        dots([(5, 3), (6, 2), (9, 2), (10, 3)])
+        rect(7, 8, 1, 2, "tongue")
+    elif name == "wavy":
+        dots([(5, 2), (6, 3), (7, 2), (8, 3), (9, 2), (10, 3)])
+    else:
+        raise ValueError(f"unknown mouth {name}")
+    return px
+
+
+def _shade(hex_, k):
+    r, g, b = (int(hex_[i:i + 2], 16) for i in (1, 3, 5))
+    return "#%02X%02X%02X" % tuple(int(c * k) for c in (r, g, b))
+
+
+FACE_COLOURS = {"ink": "#080808", "red": "#E0245E", "dark": "#3B0F14", "teeth": "#F7F4EE", "tongue": "#D9534F"}
+
+
+def _atlas(name, cells, rows, colour_of, background):
+    """Draw `cells` (lists of pixel dicts) side by side into one packed image."""
+    w, h = FACE_RES * len(cells), rows
+    img = bpy.data.images.new(name, w, h, alpha=background is None)
+    clear = (0.0, 0.0, 0.0, 0.0)
+    bg = clear if background is None else hex_rgba(background, linear=False)   # byte image stores sRGB
     pixels = [0.0] * (w * h * 4)
-    for i, expr in enumerate(EXPRESSIONS):
-        black = face_pixels(expr, lashes)
+    for i, px in enumerate(cells):
         for r in range(h):
             for c in range(FACE_RES):
                 idx = (r * w + i * FACE_RES + c) * 4
-                pixels[idx:idx + 4] = ink if (c, r) in black else skin
+                key = px.get((c, r))
+                pixels[idx:idx + 4] = hex_rgba(colour_of(key), linear=False) if key else bg
     img.pixels = pixels
     img.pack()
     return img
+
+
+def build_face_atlas(name, skin_hex, lashes=False, brow_hex=None):
+    """Eyes and brows: one opaque 16x16 cell per expression."""
+    brow = brow_hex or "#3A2A20"
+    cells = [face_pixels(e, lashes) for e in EXPRESSIONS]
+    return _atlas(name, cells, FACE_RES, lambda k: brow if k == "brow" else FACE_COLOURS[k], skin_hex)
+
+
+def build_mouth_atlas(name):
+    """Mouths: one transparent 16x8 cell per shape (the same for everyone)."""
+    if name in bpy.data.images:
+        return bpy.data.images[name]
+    cells = [mouth_pixels(m) for m in MOUTHS]
+    return _atlas(name, cells, MOUTH_ROWS, lambda k: FACE_COLOURS[k], None)
 
 
 # ---------------------------------------------------------------------------
@@ -445,7 +632,11 @@ def build_armature(name, lay, collection):
     head["expression"] = 0
     head.id_properties_ui("expression").update(
         min=0, max=len(EXPRESSIONS) - 1,
-        description="Face: " + ", ".join(f"{i}={n}" for i, n in enumerate(EXPRESSIONS)))
+        description="Eyes: " + ", ".join(f"{i}={n}" for i, n in enumerate(EXPRESSIONS)))
+    head["mouth"] = 0
+    head.id_properties_ui("mouth").update(
+        min=0, max=len(MOUTHS) - 1,
+        description="Mouth: " + ", ".join(f"{i}={n}" for i, n in enumerate(MOUTHS)))
     bpy.ops.object.mode_set(mode="OBJECT")
     return rig
 
@@ -500,15 +691,19 @@ def build_mesh(name, s, lay, rig, collection):
     collection.objects.link(obj)
 
     parts = all_parts(s, lay)
-    keys = ["skin_head"]
+    keys = ["skin_head", "mouth"]
     for k in [p[1] for p in parts] + [t["color"] for t in s["text"]]:
         if k not in keys:
             keys.append(k)
 
-    atlas = build_face_atlas(f"face_{s['id']}", s["skin"], s["lashes"])
+    brow = _shade(s["hair"], 0.55) if s["hair"] else None
+    atlas = build_face_atlas(f"face_{s['id']}", s["skin"], s["lashes"], brow)
     for k in keys:
         if k == "face":
             mesh.materials.append(face_material(f"face_{s['id']}", atlas, rig))
+        elif k == "mouth":
+            mesh.materials.append(face_material(f"mouth_{s['id']}", build_mouth_atlas("mouths"), rig,
+                                                "mouth", len(MOUTHS), alpha=True))
         elif k == "camo":
             mesh.materials.append(camo_material())
         elif k == "skin_head":
@@ -553,6 +748,7 @@ def build_mesh(name, s, lay, rig, collection):
                 f.material_index = keys.index(mat)
     for item in s["text"]:
         add_text(bm, deform, groups, keys, item)
+    add_mouth_decal(bm, deform, uv_layer, groups.index("head"), keys.index("mouth"), lay)
     bm.to_mesh(mesh)
     bm.free()
 
@@ -566,6 +762,21 @@ def build_mesh(name, s, lay, rig, collection):
     armod = obj.modifiers.new("Armature", "ARMATURE")
     armod.object = rig
     return obj
+
+
+def add_mouth_decal(bm, deform, uv_layer, group, mat_index, lay):
+    """A thin transparent quad over the lower half of the face that shows the
+    mouth atlas, so mouths combine freely with any eyes."""
+    y = -4.04 * P
+    z0, z1 = lay.neck * P, (lay.neck + 8 * MOUTH_ROWS / FACE_RES) * P
+    corners = [(-4 * P, y, z0), (4 * P, y, z0), (4 * P, y, z1), (-4 * P, y, z1)]   # normal faces -Y
+    verts = [bm.verts.new(c) for c in corners]
+    face = bm.faces.new(verts)
+    face.material_index = mat_index
+    for v in verts:
+        v[deform][group] = 1.0
+    for loop, uv in zip(face.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        loop[uv_layer].uv = uv
 
 
 # ---------------------------------------------------------------------------
@@ -595,6 +806,7 @@ class Animator:
             pb.keyframe_insert("location", frame=1, group=pb.name)
             pb.keyframe_insert("rotation_euler", frame=1, group=pb.name)
         rig.pose.bones["head"]["expression"] = 0
+        rig.pose.bones["head"]["mouth"] = 0
 
     def rot(self, bone, frame, x=0.0, y=0.0, z=0.0):
         pb = self.rig.pose.bones[bone]
@@ -607,14 +819,25 @@ class Animator:
         pb.location = (side * P, up * P, forward * P)
         pb.keyframe_insert("location", frame=frame, group=bone)
 
-    def face(self, frame, expr):
+    def face(self, frame, expr, mouth="auto"):
+        """Key the eyes, and the mouth: "auto" uses the expression's own
+        mouth (EXPRESSION_MOUTH), None leaves the mouth alone."""
         pb = self.rig.pose.bones["head"]
         pb["expression"] = EXPRESSIONS.index(expr)
         pb.keyframe_insert('["expression"]', frame=frame, group="head")
+        if mouth == "auto":
+            mouth = EXPRESSION_MOUTH[expr]
+        if mouth is not None:
+            self.mouth(frame, mouth)
+
+    def mouth(self, frame, shape):
+        pb = self.rig.pose.bones["head"]
+        pb["mouth"] = MOUTHS.index(shape)
+        pb.keyframe_insert('["mouth"]', frame=frame, group="head")
 
     def finish(self):
         for fc in channelbag(self.action, self.rig).fcurves:
-            if fc.data_path.endswith('["expression"]'):
+            if fc.data_path.endswith(('["expression"]', '["mouth"]')):
                 for kp in fc.keyframe_points:
                     kp.interpolation = "CONSTANT"
             elif self.cyclic:
@@ -758,6 +981,15 @@ ACTION_MAKERS = [("idle", make_idle), ("walk", make_walk), ("run", make_run),
                  ("sit", make_sit), ("lie", make_lie), ("wave", make_wave)]
 
 
+def all_makers():
+    """The basic actions plus the extra motions from motions.py."""
+    try:
+        import motions
+    except ImportError:
+        return ACTION_MAKERS
+    return ACTION_MAKERS + motions.MOTION_MAKERS
+
+
 def action_prefix(body):
     return "" if body == "adult" else f"{body}_"
 
@@ -767,7 +999,7 @@ def ensure_actions(rig, body):
     reuses it (all rigs share bone names)."""
     lay = Layout(body)
     pre = action_prefix(body)
-    for base, maker in ACTION_MAKERS:
+    for base, maker in all_makers():
         if pre + base not in bpy.data.actions:
             maker(rig, lay, pre + base)
 
@@ -787,6 +1019,7 @@ def rest_pose(rig):
         pb.location = (0, 0, 0)
         pb.rotation_euler = (0, 0, 0)
     rig.pose.bones["head"]["expression"] = 0
+    rig.pose.bones["head"]["mouth"] = 0
 
 
 # ---------------------------------------------------------------------------
@@ -953,7 +1186,7 @@ def export_glb(rig, body, path):
     ad = rig.animation_data
     ad.action = None
     tracks = []
-    for base, _ in ACTION_MAKERS:
+    for base, _ in all_makers():
         act = bpy.data.actions[pre + base]
         tr = ad.nla_tracks.new()
         tr.name = base
