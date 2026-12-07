@@ -9,9 +9,6 @@ sync and set of actions, so any animation works on either of them.
 | ![Ellis](previews/ellis/shots/portrait.jpg) | ![Graham](previews/graham/shots/portrait.jpg) |
 | Clean-shaven, big friendly eyes, dark rope-curl hair, cream shirt, olive knit sweater vest, maroon tie. | Silver hair swept up and back, black rectangular glasses, a wide jaw, round cheeks and a big toothy grin, blue button-up shirt. |
 
-> **Rendering in progress:** the stills, `.blend` files and GLBs are being generated and will
-> be added in the next commit.
-
 Contact sheets for each character are in `previews/<id>/`: `<id>_turnaround.jpg`,
 `<id>_expressions.jpg`, `<id>_mouths.jpg` and `<id>_poses.jpg`. Every single still is in
 `previews/<id>/shots/`. There is no video.
