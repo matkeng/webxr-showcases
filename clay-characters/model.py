@@ -31,9 +31,9 @@ CHARACTERS = {
                   trousers="#4B4239", belt="#3A2A20", shoes="#4A2E1E", buttons="#E8D8B6"),
         beard_on=False,          # True gives him a short clay beard and moustache
         vest_on=True, tie_on=True, glasses_on=False, buttons_on=False,
-        eye=(0.0365, -0.0712, 1.7065), eye_r=0.0178, brow=(0.037, -0.095, 1.746),
-        brow_pts=((0.012, -0.0945, 1.7405), (0.03, -0.0965, 1.7475), (0.049, -0.0895, 1.748),
-                  (0.064, -0.0785, 1.7415)), brow_r=(0.0052, 0.0058, 0.0049, 0.0032),
+        eye=(0.039, -0.0695, 1.7075), eye_r=0.0212, brow=(0.039, -0.095, 1.751),
+        brow_pts=((0.013, -0.0945, 1.7455), (0.031, -0.0965, 1.7525), (0.051, -0.0895, 1.753),
+                  (0.066, -0.0785, 1.7465)), brow_r=(0.0052, 0.0058, 0.0049, 0.0032),
         face=dict(face_r=(0.073, 0.077, 0.078), jaw=(0.046, 1.635, 0.024),
                   cheek=((0.045, -0.06, 1.684), (0.018, 0.013, 0.013)), chin=(0.028, 0.022, 0.021),
                   nose_r=0.0135, ear=(0.011, 0.021, 0.031)),
@@ -49,9 +49,9 @@ CHARACTERS = {
                   trousers="#3B3E46", belt="#1F1F22", shoes="#2E2620", buttons="#DCE3EA", glasses="#141416"),
         beard_on=False,
         vest_on=False, tie_on=False, glasses_on=True, buttons_on=True,
-        eye=(0.035, -0.0722, 1.7065), eye_r=0.0162, brow=(0.036, -0.094, 1.742),
-        brow_pts=((0.013, -0.0935, 1.7365), (0.03, -0.0955, 1.7425), (0.048, -0.0895, 1.7435),
-                  (0.062, -0.0795, 1.7385)), brow_r=(0.0042, 0.0045, 0.0039, 0.0026),
+        eye=(0.038, -0.0705, 1.707), eye_r=0.0198, brow=(0.038, -0.094, 1.748),
+        brow_pts=((0.014, -0.0935, 1.7425), (0.031, -0.0955, 1.7485), (0.05, -0.0895, 1.7495),
+                  (0.065, -0.0795, 1.7445)), brow_r=(0.0042, 0.0045, 0.0039, 0.0026),
         face=dict(face_r=(0.078, 0.078, 0.079), jaw=(0.05, 1.635, 0.025),
                   cheek=((0.047, -0.064, 1.672), (0.022, 0.017, 0.017)), chin=(0.032, 0.023, 0.021),
                   nose_r=0.0152, ear=(0.0135, 0.024, 0.035)),
@@ -281,10 +281,19 @@ def hair_cap_sdf(P):
     h = head_parts(P, slit=False)
     az, el = sph(P)
     mask = (hairline_el(az) - el) * 0.0018        # degrees -> about metres at the skull's surface
-    thick = 0.008
-    if HAIR_STYLE == "swept":                     # fuller on top, short at the sides
-        thick = 0.005 + 0.0045 * sdf.smoothstep(1.74, 1.82, P[:, 2]) * sdf.smoothstep(0.06, -0.02, P[:, 1] - 0.0)
+    taper = sdf.smoothstep(0.0, 16.0, el - hairline_el(az))   # thin at the hairline, full above it
+    if HAIR_STYLE == "swept":                     # a big brushed-up front, shorter at the sides
+        front_top = sdf.smoothstep(1.74, 1.82, P[:, 2]) * sdf.smoothstep(0.05, -0.06, P[:, 1])
+        thick = 0.005 + (0.009 + 0.013 * front_top) * taper
+    else:                                         # a full head of curls
+        thick = 0.006 + 0.015 * taper
     return smax(h - thick, mask, 0.003)
+
+
+def hair_taper(p):
+    """0 at the hairline, 1 well above it (for a point on the skull)."""
+    az, el = sph(np.array([p], np.float32))
+    return float(sdf.smoothstep(0.0, 16.0, el - hairline_el(az))[0])
 
 
 def beard_sdf(P):
@@ -325,13 +334,16 @@ def glasses_sdf(P):
     plane = ey - EYE_R - 0.0145 + (x / 0.07) ** 2 * 0.012
     d = None
     for s in (1, -1):
-        rim = np.abs(rounded_rect(x - (ex + 0.002) * s, z - (ez - 0.001), 0.0235, 0.0158, 0.006)) - 0.0031
+        rim = np.abs(rounded_rect(x - (ex + 0.002) * s, z - (ez - 0.001), EYE_R * 1.42, EYE_R * 1.0,
+                                  0.007)) - 0.0031
         d = rim if d is None else np.minimum(d, rim)
     d = np.maximum(d, np.abs(y - plane) - 0.0026)
-    bridge = capsule(P, (-0.0125, ey - EYE_R - 0.0142, ez + 0.004), (0.0125, ey - EYE_R - 0.0142, ez + 0.004), 0.0027)
+    bx = ex + 0.002 - EYE_R * 1.42
+    bridge = capsule(P, (-bx, ey - EYE_R - 0.0142, ez + 0.004), (bx, ey - EYE_R - 0.0142, ez + 0.004), 0.0027)
     d = np.minimum(d, bridge)
     for s in (1, -1):
-        hinge = (0.0605 * s, ey - EYE_R - 0.0145 + 0.012 * 0.75, ez + 0.006)
+        hx = ex + 0.002 + EYE_R * 1.42 + 0.002
+        hinge = (hx * s, ey - EYE_R - 0.0145 + (hx / 0.07) ** 2 * 0.012, ez + 0.006)
         arm_ = capsule(P, hinge, ((FACE["face_r"][0] + 0.013) * s, 0.012, ez - 0.002), 0.0019)
         d = np.minimum(d, arm_)
     return d
@@ -622,7 +634,7 @@ def on_cap(p, lift):
     return on + nrm * lift, nrm
 
 
-def strand_paths(seed=4, count=135):
+def strand_paths(seed=4, count=230):
     if HAIR_STYLE == "swept":
         return swept_paths(seed)
     rng = random.Random(seed)
@@ -638,10 +650,10 @@ def strand_paths(seed=4, count=135):
         az, el = sph(np.array([p], np.float32))
         if el[0] < hairline_el(az[0]) + 6:
             continue
-        lift0 = rng.uniform(0.006, 0.011)
+        lift0 = 0.006 + 0.015 * hair_taper(p) + rng.uniform(-0.002, 0.006)
         p, nrm = on_cap(p, lift0)
         front = p.y < -0.03 and p.z > 1.74
-        length = rng.uniform(0.045, 0.085) if front else rng.uniform(0.05, 0.11)
+        length = rng.uniform(0.06, 0.1) if front else rng.uniform(0.07, 0.13)
         steps = 16
         pts = [p]
         flow = (p - parting)
@@ -662,13 +674,13 @@ def strand_paths(seed=4, count=135):
                 fdir = (Matrix.Rotation(ang, 3, nrm) @ fdir).normalized()
             step = length / steps * (1.0 - 0.45 * max(0.0, t - 0.45))
             q = pts[-1] + fdir * step
-            q, _ = on_cap(q, lift0 + 0.004 * t + (0.004 if t > 0.6 else 0.0))
+            q, _ = on_cap(q, lift0 + 0.006 * t + (0.006 if t > 0.6 else 0.0))
             pts.append(q)
-        paths.append((pts, rng.uniform(0.0072, 0.0098)))
+        paths.append((pts, rng.uniform(0.0088, 0.0125)))
     return paths
 
 
-def swept_paths(seed=7, count=170):
+def swept_paths(seed=7, count=250):
     """Short hair brushed up off the forehead and back over the crown, with
     neat short sides: thick clay ribbons, no curls."""
     rng = random.Random(seed)
@@ -680,11 +692,12 @@ def swept_paths(seed=7, count=170):
         az, el = sph(np.array([p], np.float32))
         if el[0] < hairline_el(az[0]) + 3:
             continue
-        lift0 = rng.uniform(0.004, 0.008)
-        p, nrm = on_cap(p, lift0)
-        top = p.z > 1.775
+        top = p.z > 1.765
         front = p.y < -0.02
-        length = rng.uniform(0.07, 0.11) if top else rng.uniform(0.04, 0.065)
+        tp = hair_taper(p)
+        lift0 = 0.004 + (0.009 + (0.012 if front and top else 0.0)) * tp + rng.uniform(-0.001, 0.004)
+        p, nrm = on_cap(p, lift0)
+        length = rng.uniform(0.08, 0.13) if top else rng.uniform(0.045, 0.075)
         side_sweep = rng.uniform(-0.15, 0.25)
         steps = 14
         pts = [p]
@@ -696,10 +709,10 @@ def swept_paths(seed=7, count=170):
             fdir = (flow - nrm * flow.dot(nrm)).normalized()
             step = length / steps
             q = pts[-1] + fdir * step
-            quiff = 0.007 * math.sin(math.pi * min(1.0, t * 1.2)) * (1.0 if front and top else 0.35 if top else 0.0)
+            quiff = 0.016 * math.sin(math.pi * min(1.0, t * 1.2)) * (1.0 if front and top else 0.35 if top else 0.0)
             q, _ = on_cap(q, lift0 + quiff + 0.002 * t)
             pts.append(q)
-        paths.append((pts, rng.uniform(0.0075, 0.0105) if top else rng.uniform(0.0055, 0.0075)))
+        paths.append((pts, rng.uniform(0.009, 0.0125) if top else rng.uniform(0.0065, 0.009)))
     return paths
 
 
@@ -793,10 +806,10 @@ def build_eyes(coll, skin_mat):
         ob.location = c
         eyes[s] = ob
         # upper lid: a cap around "up", tipped forward so its edge rests on the iris
-        up = sphere_cap(f"lid_upper.{s}", coll, (0, 0, 0), (EYE_R + 0.0045) * HEAD_SCALE, 67, (0, 0, 1), lid_mat)
+        up = sphere_cap(f"lid_upper.{s}", coll, (0, 0, 0), (EYE_R + 0.0045) * HEAD_SCALE, 60, (0, 0, 1), lid_mat)
         up.location = c
         up.rotation_euler = (math.radians(LID_REST), 0, 0)
-        low = sphere_cap(f"lid_lower.{s}", coll, (0, 0, 0), (EYE_R + 0.0034) * HEAD_SCALE, 48, (0, -0.25, -1),
+        low = sphere_cap(f"lid_lower.{s}", coll, (0, 0, 0), (EYE_R + 0.0034) * HEAD_SCALE, 44, (0, -0.25, -1),
                          lid_mat)
         low.location = c
         lids[s] = (up, low)
@@ -863,7 +876,7 @@ def build_model(coll, fine=1.0):
     obs["head"] = to_object("head", v, q, coll, (skin, lips, mouth), idx, head=True)
 
     # hair cap and coils, beard, brows
-    v, q = sdf.mesh_sdf(hair_cap_sdf, (-0.12, -0.13, 1.6), (0.12, 0.14, 1.86), st(0.003))
+    v, q = sdf.mesh_sdf(hair_cap_sdf, (-0.13, -0.14, 1.6), (0.13, 0.15, 1.9), st(0.003))
     obs["hair_cap"] = to_object("hair_cap", v, q, coll, (hair_m,), head=True)
     obs["hair_coils"] = build_hair_strands(coll, hair_m)
     if S["beard_on"]:
