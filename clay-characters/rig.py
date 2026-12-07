@@ -11,7 +11,7 @@ Bones are rolled so their local axes mean the same thing everywhere:
     upper lids: +X closes, -X opens wide
   * brows: location Z raises, rotation Y * side lifts the outer end
 
-Face shape keys (smile.L/R, frown.L/R, wide, pucker, press, sneer) are
+Face shape keys (smile.L/R, beam, frown.L/R, wide, pucker, press, sneer) are
 driven by custom properties on the "face" bone, so a whole performance
 (body, jaw, eyes, brows and mouth) lives in one armature action.
 """
@@ -26,7 +26,7 @@ import model as M
 from model import arm, fingers, headpt, mirror
 
 SIDES = {"L": 1, "R": -1}
-FACE_PROPS = ["smile", "frown", "smirk", "wide", "pucker", "press", "sneer"]
+FACE_PROPS = ["smile", "beam", "frown", "smirk", "wide", "pucker", "press", "sneer"]
 
 
 # ---------------------------------------------------------------------------
@@ -188,13 +188,13 @@ def skin(rig, obs):
         elif base == "hand":
             names = [f"forearm.{s}", f"hand.{s}"] + [f"{f}_{i:02d}.{s}" for f in fingers(1) for i in (1, 2)]
             w = distance_weights(V, names, tau=0.18)
-        elif name in ("vest", "belt", "tie", "collar"):
+        elif name in ("vest", "belt", "tie", "collar", "placket", "buttons"):
             names = SPINE + [f"clavicle.{s}" for s in SIDES] + ([f"upper_arm.{s}" for s in SIDES] if name == "vest"
                                                                 else [])
             w = distance_weights(V, names, tau=0.3)
         elif name in ("head", "beard"):
             w = head_group_weights(V)
-        elif name in ("hair_cap", "hair_coils", "teeth_upper"):
+        elif name in ("hair_cap", "hair_coils", "teeth_upper", "glasses"):
             w = {"head": 1.0}
         elif name == "teeth_lower":
             w = {"jaw": 1.0}
@@ -254,6 +254,21 @@ def face_offsets(Vh):
     out["pucker"] = pk[:, None] * np.stack([-x * 0.45, np.full_like(x, -0.007), (M.MOUTH_Z - z) * 0.15], 1)
     lips = falloff(Vh, mouth_c, 0.022)
     out["press"] = lips[:, None] * np.stack([np.zeros_like(x), np.full_like(x, 0.0012), (M.MOUTH_Z - z) * 0.55], 1)
+    # beam: a big open grin that shows the teeth (corners up and out, upper
+    # lip lifted, lower lip dropped, cheeks pushed up)
+    beam = np.zeros_like(Vh)
+    for s, side in SIDES.items():
+        corner = (0.022 * side, -0.097, M.MOUTH_Z)
+        f = falloff(Vh, corner, 0.034) * (x * side > -0.004)
+        beam += f[:, None] * np.array([0.0075 * side, 0.006, 0.0085])
+        cheek = falloff(Vh, (0.045 * side, -0.07, 1.665), 0.04)
+        beam += cheek[:, None] * np.array([0.0015 * side, -0.0025, 0.0045])
+    front = M.sdf.smoothstep(-0.085, -0.095, y)
+    upper = falloff(Vh, (0, -0.1, M.MOUTH_Z + 0.004), 0.024) * (z >= M.MOUTH_Z) * front
+    lower = falloff(Vh, (0, -0.1, M.MOUTH_Z - 0.006), 0.026) * (z < M.MOUTH_Z) * front
+    beam += upper[:, None] * np.array([0.0, -0.0005, 0.0045])
+    beam += lower[:, None] * np.array([0.0, 0.0015, -0.0075])
+    out["beam"] = beam
     nose = falloff(Vh, (0, -0.105, 1.645), 0.028)
     out["sneer"] = nose[:, None] * np.array([0.0, 0.0005, 0.0045])
     return out
@@ -272,7 +287,7 @@ def add_shape_keys(ob):
 def drive_shape_keys(rig, ob):
     """Each key follows the face bone's properties (smirk adds to smile.L)."""
     exprs = {"smile.L": "smile + smirk", "smile.R": "smile", "frown.L": "frown", "frown.R": "frown",
-             "wide": "wide", "pucker": "pucker", "press": "press", "sneer": "sneer"}
+             "wide": "wide", "pucker": "pucker", "press": "press", "sneer": "sneer", "beam": "beam"}
     for key, expr in exprs.items():
         kb = ob.data.shape_keys.key_blocks[key]
         fc = kb.driver_add("value")

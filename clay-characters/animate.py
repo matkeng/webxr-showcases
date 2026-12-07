@@ -122,8 +122,9 @@ RELAXED = merge(sym(upper_arm=(4, 0, -37), forearm=(14, 0, 0), hand=(0, 0, 0)), 
 
 EXPRESSIONS = {
     "neutral": {},
-    "happy": merge(sym(brow={"loc": (0, 0, 0.003)}, lid=(8, 0, 0)), {"face": {"smile": 0.85}}),
-    "laugh": merge(sym(brow={"loc": (0, 0, 0.004)}, lid=(32, 0, 0)), {"face": {"smile": 1.0, "wide": 0.4},
+    "happy": merge(sym(brow={"loc": (0, 0, 0.003)}, lid=(8, 0, 0)), {"face": {"smile": 0.5, "beam": 0.55},
+                                                                    "jaw": (3, 0, 0)}),
+    "laugh": merge(sym(brow={"loc": (0, 0, 0.004)}, lid=(32, 0, 0)), {"face": {"smile": 0.4, "beam": 1.0},
                                                                      "jaw": (11, 0, 0)}),
     "surprised": merge(sym(brow={"loc": (0, 0, 0.009)}, lid=(-16, 0, 0)), {"face": {"pucker": 0.5},
                                                                            "jaw": (10, 0, 0)}),
@@ -158,7 +159,7 @@ MOUTHS = {
     "fv": (2, {"press": 0.5, "wide": 0.3, "sneer": 0.2}),
     "l": (6, {"wide": 0.25}),
     "smile": (0, {"smile": 1.0}),
-    "grin": (5, {"smile": 1.0, "wide": 0.45}),
+    "grin": (5, {"beam": 1.0, "smile": 0.3}),
     "frown": (0, {"frown": 1.0}),
     "o": (10, {"pucker": 0.75}),
     "flat": (0, {"press": 0.5}),
@@ -166,7 +167,7 @@ MOUTHS = {
     "grimace": (3, {"wide": 1.0, "frown": 0.6}),
     "wavy": (1, {"frown": 0.4, "pucker": 0.2}),
 }
-MOUTH_PROPS = ("smile", "frown", "smirk", "wide", "pucker", "press", "sneer")
+MOUTH_PROPS = ("smile", "beam", "frown", "smirk", "wide", "pucker", "press", "sneer")
 
 
 def mouth(name, base=None):

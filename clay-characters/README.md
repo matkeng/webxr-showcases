@@ -1,71 +1,88 @@
-# Clay characters: Ellis
+# Clay characters: Ellis and Graham
 
-A rigged, animation-ready character in a modern cartoon clay style for grown-up films,
-built entirely from Python in Blender. Ellis is a clean-shaven man with big friendly eyes,
-rope-like curly clay hair, a cream shirt, an olive knit sweater vest and a maroon tie. He is the first of a planned
-clay cast.
+Rigged, animation-ready characters in a modern cartoon clay style for grown-up films, built
+entirely from Python in Blender. Both share one body, skeleton, set of face controls, lip
+sync and set of actions, so any animation works on either of them.
 
-> **Work in progress:** the scripts are complete, but the preview stills, `clay_ellis.blend` and
-> `glb/ellis.glb` have not been generated yet. Run `python build_clay_character.py` to make them.
+| Ellis | Graham |
+|---|---|
+| ![Ellis](previews/ellis/shots/portrait.jpg) | ![Graham](previews/graham/shots/portrait.jpg) |
+| Clean-shaven, big friendly eyes, dark rope-curl hair, cream shirt, olive knit sweater vest, maroon tie. | Silver hair swept up and back, black rectangular glasses, a wide jaw, round cheeks and a big toothy grin, blue button-up shirt. |
 
-![portrait](previews/shots/portrait.jpg)
+> **Rendering in progress:** the stills, `.blend` files and GLBs are being generated and will
+> be added in the next commit.
 
-![turnaround](previews/ellis_turnaround.jpg)
-![expressions](previews/ellis_expressions.jpg)
-![mouths](previews/ellis_mouths.jpg)
-![poses](previews/ellis_poses.jpg)
+Contact sheets for each character are in `previews/<id>/`: `<id>_turnaround.jpg`,
+`<id>_expressions.jpg`, `<id>_mouths.jpg` and `<id>_poses.jpg`. Every single still is in
+`previews/<id>/shots/`. There is no video.
+
+![Graham turnaround](previews/graham/graham_turnaround.jpg)
+![Graham expressions](previews/graham/graham_expressions.jpg)
+![Ellis expressions](previews/ellis/ellis_expressions.jpg)
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `clay_ellis.blend` | The built character, ready to animate: the `Ellis` collection (meshes and the `Ellis_rig` armature), 10 actions, and a small studio (lights, backdrop, stool). |
-| `glb/ellis.glb` | Skinned meshes, face shape keys and the 10 actions, for game engines and three.js / WebXR. |
-| `build_clay_character.py` | Builds everything: sculpt, rig, actions, `.blend`, GLB and preview stills. |
-| `model.py` | The sculpt. Every part is a signed-distance shape melted together like pressed clay, plus the clay materials. |
+| `clay_ellis.blend`, `clay_graham.blend` | The built characters, ready to animate. Each has the character's collection (meshes and the `<Name>_rig` armature), 10 actions and a small studio (lights, backdrop, stool). |
+| `glb/ellis.glb`, `glb/graham.glb` | Skinned meshes, face shape keys and the 10 actions, for game engines and three.js / WebXR. |
+| `build_clay_character.py` | Builds one character: sculpt, rig, actions, `.blend`, GLB and preview stills. |
+| `model.py` | The sculpt. Every part is a signed-distance shape melted together like pressed clay, plus the clay materials. Each character is an entry in `CHARACTERS`. |
 | `sdf.py` | A small NumPy toolkit: SDF primitives, smooth unions, a surface-nets mesher and Taubin smoothing. |
 | `rig.py` | Skeleton, skin weights, face shape keys and the face controls that drive them. |
 | `animate.py` | The pose helpers, expressions, lip-sync mouths, text-to-lip-sync and the 10 actions. |
-| `compose_sheets.py` | Lays out the preview stills as the contact sheets above. |
-| `previews/` | Contact sheets and every individual still (`previews/shots`). No video. |
+| `compose_sheets.py` | Lays out a character's stills as contact sheets. |
 
 ## Build it
 
 ```bash
 pip install bpy            # or use Blender 4.2+ (tested on Blender 5.3)
-python build_clay_character.py              # full quality: about 30 to 40 min on CPU, mostly rendering
-python build_clay_character.py --quick      # coarse meshes and fast renders, for checking changes
-python build_clay_character.py --no-renders # just the .blend and the GLB (a couple of minutes)
-python compose_sheets.py                    # rebuild the contact sheets (needs Pillow)
+python build_clay_character.py --character graham                # full quality: about 30 to 40 min on CPU
+python build_clay_character.py --character ellis --quick         # coarse meshes and fast renders
+python build_clay_character.py --character graham --no-renders   # just the .blend and the GLB
+python compose_sheets.py graham                                  # rebuild the contact sheets (needs Pillow)
 
 # or inside Blender
-blender -b -P build_clay_character.py -- --no-renders
+blender -b -P build_clay_character.py -- --character graham --no-renders
 ```
+
+## Adding a character
+
+Copy an entry in `CHARACTERS` (`model.py`) and change it. Each entry sets:
+
+* the colours (`spec`);
+* the outfit switches: `vest_on`, `tie_on`, `glasses_on`, `buttons_on` and `beard_on`;
+* the eye position and size, and the brow curve;
+* the face shape (`face`): face width, jaw corners, cheeks, chin, nose tip and ears;
+* the hairline and hair style: `"curls"` (rope coils) or `"swept"` (brushed up and back).
+
+Then build it with `--character <id>`. The skeleton, weights, shape keys and actions all
+adapt to the new face.
 
 ## The model
 
-* **Scale and orientation:** 1 unit = 1 m. He is about 1.85 m tall, stands at the origin and
+* **Scale and orientation:** 1 unit = 1 m. Each character is about 1.85 m tall, stands at the origin and
   faces -Y. His left (`.L`) is +X.
-* **Sculpted look:** the head is about 1.24× life size for a cartoon read, with large eyes and
-  thick upper lids. Every part has a soft subsurface clay material with faint fingerprints
+* **Sculpted look:** the head is about 1.24× life size, a cartoon read that keeps the body in
+  proportion, with large eyes and thick upper lids. Every part has a soft subsurface clay material with faint fingerprints
   and smudges. The hair has rope grooves, the vest is knitted with rolled rib trims, and the shirt and trousers have a
   fabric grain.
 * **Separate parts:** each part is its own object, so you can recolour or swap it:
   * `body` (shirt, trousers and shoes)
   * `hand.L/R`
   * `head` (skin, lips and the inside of the mouth)
-  * `hair_cap` and `hair_coils` (the curls)
+  * `hair_cap` and `hair_coils` (the curls or swept strands)
   * `brow.L/R`
   * `eye.L/R` and the upper and lower lids
-  * upper and lower teeth
-  * `vest`, `collar`, `tie` and `belt`
+  * upper and lower teeth (curved rows that show in a grin)
+  * `collar` and `belt`, plus `vest` and `tie` (Ellis) or `glasses`, `placket` and `buttons` (Graham)
 
-  All the colours live in `SPEC` at the top of `model.py`. Setting `beard_on=True` there adds an
-  optional short clay beard and moustache, which get the same face shape keys.
+  Setting `beard_on=True` in a character's entry adds an optional short clay beard and
+  moustache, which get the same face shape keys.
 * **Mesh density:** the meshes are clean quads with a Subdivision modifier (viewport 0,
   render 1), so the viewport stays light while renders stay smooth.
 
-## The rig (`Ellis_rig`)
+## The rig (`Ellis_rig`, `Graham_rig`)
 
 **Bones**
 
@@ -98,8 +115,8 @@ pose is an A-pose.
 | lid.L/R | closes (78° is shut, negative opens wide) | | |
 | brow.L/R | | `Y × side` lifts the outer end | location Z raises the brow |
 
-**Face sliders.** These are custom properties on the `face` bone: `smile`, `frown`,
-`smirk` (one-sided smile), `wide`, `pucker`, `press` and `sneer`. Each one runs from 0 to 1
+**Face sliders.** These are custom properties on the `face` bone: `smile`, `beam` (a big open grin
+showing the teeth), `frown`, `smirk` (one-sided smile), `wide`, `pucker`, `press` and `sneer`. Each one runs from 0 to 1
 and drives shape keys on the head (and the beard, when it is on). A whole performance (body, jaw, eyes, lids,
 brows and mouth) therefore sits in one armature action, which you can mix in the NLA editor.
 
@@ -129,7 +146,7 @@ Posing and lip sync from Python (in Blender, with this folder on `sys.path`):
 
 ```python
 import bpy, animate as A
-rig = bpy.data.objects["Ellis_rig"]
+rig = bpy.data.objects["Graham_rig"]
 act = bpy.data.actions.new("shot_12"); rig.animation_data.action = act
 A.pose(rig, A.RELAXED, frame=1)
 A.pose(rig, A.EXPRESSIONS["happy"], frame=10)                  # 18 expressions
@@ -147,10 +164,10 @@ A.pose(rig, A.mouth("smile"), frame=200)                       # any mouth shape
 * `A.sym(upper_arm=(10, 0, -30))` writes a pose for the left side and its mirror for the right.
 * `A.merge(...)` layers poses on top of each other.
 
-## Using Ellis in a film
+## Using the characters in a film
 
-1. Keep `clay_ellis.blend` as a character library. In each shot file, use
-   **File › Link…** › `Collection` › `Ellis`, then
+1. Keep `clay_ellis.blend` and `clay_graham.blend` as character libraries. In each shot file, use
+   **File › Link…** › `Collection` › `Ellis` (or `Graham`), then
    **Object › Library Override › Make › Selected & Content**.
 2. Animate with the actions in the NLA editor, plus keys of your own. Face sliders are on
    the `face` bone (**Pose Mode › Item › Properties**).

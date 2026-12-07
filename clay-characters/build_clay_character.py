@@ -1,10 +1,10 @@
 """
-Build Ellis, the clay man: sculpt, rig, face controls and actions; save
-the .blend and a GLB, and render preview stills (no video).
+Build one clay character (Ellis or Graham): sculpt, rig, face controls and
+actions; save the .blend and a GLB, and render preview stills (no video).
 
-    python build_clay_character.py                 # everything
-    python build_clay_character.py --quick         # coarse meshes, fast renders
-    python build_clay_character.py --no-renders    # just the .blend and GLB
+    python build_clay_character.py --character graham       # everything
+    python build_clay_character.py --character ellis --quick   # coarse meshes, fast renders
+    python build_clay_character.py --no-renders             # just the .blend and GLB
 
 Needs the `bpy` module (pip install bpy) or Blender 4.2+:
     blender -b -P build_clay_character.py -- --quick
@@ -25,7 +25,7 @@ import animate as A  # noqa: E402
 import model as M  # noqa: E402
 import rig as R  # noqa: E402
 
-SHOTS = os.path.join(HERE, "previews", "shots")
+SHOTS = None          # previews/<character>/shots, set in main()
 
 
 # ---------------------------------------------------------------------------
@@ -145,6 +145,7 @@ def set_render(sc, samples, res):
     sc.render.image_settings.quality = 90
     sc.view_settings.view_transform = "AgX"
     sc.view_settings.look = "AgX - Medium High Contrast"
+    sc.view_settings.exposure = -0.55          # keeps skin and hair colours from washing out
 
 
 def shoot(sc, name):
@@ -225,8 +226,9 @@ def render_portrait(sc, rig, cam, quick, studio_coll):
     rim = area(pset, "p_rim", (-0.7, 0.9, 2.1), (0, 0, 1.7), 70, 0.6, (1.0, 0.85, 0.7))
     for l in (key, fill, rim):
         l.hide_render = False
-    p = face_of(A.merge(A.EXPRESSIONS["happy"], {"face": {"smile": 0.35}}, A.sym(lid=(4, 0, 0)),
-                        {"head": (-2, -8, 3), "neck": (0, -4, 0), "chest": (0, -10, 0)}, A.sym(eye=(0, 0, 4))))
+    p = face_of(A.merge(A.EXPRESSIONS["happy"], {"face": {"smile": 0.3, "beam": 0.9}, "jaw": (5, 0, 0)},
+                        A.sym(lid=(6, 0, 0)), {"head": (-2, -8, 3), "neck": (0, -4, 0), "chest": (0, -10, 0)},
+                        A.sym(eye=(0, 0, -5))))
     posed(sc, rig, p)
     t = M.headpt((0, -0.02, 1.66))
     orbit(cam, -14, 3, 1.25, t, 85)
@@ -267,19 +269,24 @@ def build_stool(coll):
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
     ap = argparse.ArgumentParser()
+    ap.add_argument("--character", default="ellis", choices=sorted(M.CHARACTERS))
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--no-renders", action="store_true")
     ap.add_argument("--no-glb", action="store_true")
     args = ap.parse_args(argv)
 
+    global SHOTS
+    M.configure(args.character)
+    name = M.SPEC["name"]
+    SHOTS = os.path.join(HERE, "previews", args.character, "shots")
     sc = reset()
-    char = bpy.data.collections.new("Ellis")
+    char = bpy.data.collections.new(name)
     sc.collection.children.link(char)
     print("sculpting ...")
     obs = M.build_model(char, fine=0.6 if args.quick else 1.0)
     print("rigging ...")
     rig = R.build_rig(char, obs)
-    rig.name = "Ellis_rig"
+    rig.name = f"{name}_rig"
     print("actions ...")
     A.build_actions(rig)
     studio_coll, cam = studio(sc)
@@ -295,9 +302,9 @@ def main():
     rig.animation_data.action = bpy.data.actions["idle"]
     sc.frame_set(1)
     if not args.quick:
-        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "clay_ellis.blend"), compress=True)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, f"clay_{args.character}.blend"), compress=True)
     if not args.no_glb:
-        export_glb(sc, rig, char, os.path.join(HERE, "glb", "ellis.glb" if not args.quick else "ellis_quick.glb"))
+        export_glb(sc, rig, char, os.path.join(HERE, "glb", f"{args.character}{'_quick' if args.quick else ''}.glb"))
 
 
 def export_glb(sc, rig, char, path):

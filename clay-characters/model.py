@@ -1,10 +1,14 @@
 """
-The clay man's sculpt: every part is a signed-distance shape (see sdf.py)
-meshed into its own Blender object, plus materials in a modern clay style
-(soft subsurface, fingerprint bump, knit and hair grooves).
+The clay characters' sculpt: every part is a signed-distance shape (see
+sdf.py) meshed into its own Blender object, plus materials in a modern clay
+style (soft subsurface, fingerprint bump, knit and hair grooves).
 
-Units are metres; the character stands at the origin facing -Y, about
-1.83 m tall. His left (".L") is +X.
+Each character is an entry in CHARACTERS; configure(id) selects one before
+building. They share one body and skeleton, and differ in face shape, eyes,
+hair, colours and outfit.
+
+Units are metres; a character stands at the origin facing -Y, about 1.85 m
+tall. His left (".L") is +X.
 """
 
 import math
@@ -17,15 +21,58 @@ from mathutils import Matrix, Vector
 import sdf
 from sdf import (box, capsule, chain, ellipsoid, round_cone, smax, smin, sphere, ssub, union, vec)
 
-SPEC = dict(
-    name="Ellis",
-    beard_on=False,          # True gives him a short clay beard and moustache
-    skin="#DDA886", lid="#D19777", lips="#C47E6C", blush="#D99A84",
-    hair="#3D3631", beard="#3A302A", brows="#352C26",
-    iris="#3D93DA", shirt="#E8D8B6", vest="#6C6A3A", tie="#5A2530",
-    trousers="#4B4239", belt="#3A2A20", shoes="#4A2E1E",
-)
 SIDES = {"L": 1, "R": -1}
+
+CHARACTERS = {
+    # Ellis: dark rope-curl hair, cream shirt, olive knit vest, maroon tie
+    "ellis": dict(
+        spec=dict(name="Ellis", skin="#DDA886", lid="#D19777", lips="#C47E6C", hair="#3D3631", beard="#3A302A",
+                  brows="#352C26", iris="#3D93DA", shirt="#E8D8B6", vest="#6C6A3A", tie="#5A2530",
+                  trousers="#4B4239", belt="#3A2A20", shoes="#4A2E1E", buttons="#E8D8B6"),
+        beard_on=False,          # True gives him a short clay beard and moustache
+        vest_on=True, tie_on=True, glasses_on=False, buttons_on=False,
+        eye=(0.0365, -0.0712, 1.7065), eye_r=0.0178, brow=(0.037, -0.095, 1.746),
+        brow_pts=((0.012, -0.0945, 1.7405), (0.03, -0.0965, 1.7475), (0.049, -0.0895, 1.748),
+                  (0.064, -0.0785, 1.7415)), brow_r=(0.0052, 0.0058, 0.0049, 0.0032),
+        face=dict(face_r=(0.073, 0.077, 0.078), jaw=(0.046, 1.635, 0.024),
+                  cheek=((0.045, -0.06, 1.684), (0.018, 0.013, 0.013)), chin=(0.028, 0.022, 0.021),
+                  nose_r=0.0135, ear=(0.011, 0.021, 0.031)),
+        hair_style="curls",
+        hairline=[(0, 26), (25, 25), (50, 17), (66, -14), (78, -16), (86, 15), (102, 15), (118, -2), (145, -32),
+                  (180, -36)],
+    ),
+    # Graham: silver hair swept up and back, black rectangular glasses, a big
+    # friendly grin, wide jaw and round cheeks, blue button-up shirt
+    "graham": dict(
+        spec=dict(name="Graham", skin="#D98D62", lid="#CC7F58", lips="#BF6E5A", hair="#B5B0A9", beard="#B5B0A9",
+                  brows="#62584F", iris="#3F7FC6", shirt="#4F7FC0", vest="#4F7FC0", tie="#4F7FC0",
+                  trousers="#3B3E46", belt="#1F1F22", shoes="#2E2620", buttons="#DCE3EA", glasses="#141416"),
+        beard_on=False,
+        vest_on=False, tie_on=False, glasses_on=True, buttons_on=True,
+        eye=(0.035, -0.0722, 1.7065), eye_r=0.0162, brow=(0.036, -0.094, 1.742),
+        brow_pts=((0.013, -0.0935, 1.7365), (0.03, -0.0955, 1.7425), (0.048, -0.0895, 1.7435),
+                  (0.062, -0.0795, 1.7385)), brow_r=(0.0042, 0.0045, 0.0039, 0.0026),
+        face=dict(face_r=(0.078, 0.078, 0.079), jaw=(0.05, 1.635, 0.025),
+                  cheek=((0.047, -0.064, 1.672), (0.022, 0.017, 0.017)), chin=(0.032, 0.023, 0.021),
+                  nose_r=0.0152, ear=(0.0135, 0.024, 0.035)),
+        hair_style="swept",
+        hairline=[(0, 31), (28, 29), (52, 17), (68, -2), (80, -10), (90, 10), (104, 10), (120, -6), (150, -30),
+                  (180, -34)],
+    ),
+}
+CHARACTER = "ellis"
+
+
+def configure(cid):
+    """Select the character that the shape functions and build_model() make."""
+    c = CHARACTERS[cid]
+    g = globals()
+    g.update(CHARACTER=cid, SPEC=dict(c["spec"], beard_on=c["beard_on"], vest_on=c["vest_on"],
+                                      tie_on=c["tie_on"], glasses_on=c["glasses_on"],
+                                      buttons_on=c["buttons_on"]),
+             EYE=c["eye"], EYE_R=c["eye_r"], BROW=c["brow"], BROW_PTS=c["brow_pts"], BROW_RADII=c["brow_r"],
+             FACE=c["face"], HAIR_STYLE=c["hair_style"], HAIRLINE=c["hairline"])
+    _MATS.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -42,8 +89,6 @@ PELVIS, SPINE, CHEST, NECK, HEAD = (0, 0.01, 0.98), (0, 0.0, 1.1), (0, -0.002, 1
     (0, 0.012, 1.615)
 HEAD_TOP = (0, 0.014, 1.835)
 JAW = ((0, 0.004, 1.662), (0, -0.088, 1.598))
-EYE = (0.0365, -0.0712, 1.7065)
-EYE_R = 0.0178
 LID_REST = 0            # degrees the upper lid tips forward at rest
 HEAD_SCALE, HEAD_PIVOT = 1.24, Vector((0, 0.01, 1.56))   # a cartoon-sized head
 HEAD_OFFSET = Vector((0, 0, -0.018))                     # ... sat a little lower on a shorter neck
@@ -58,7 +103,6 @@ def headpt(p):
 def head_np(v):
     pv = np.array(HEAD_PIVOT, np.float32)
     return pv + (v - pv) * HEAD_SCALE + np.array(HEAD_OFFSET, np.float32)
-BROW = (0.037, -0.095, 1.746)
 
 
 def arm(side):
@@ -169,24 +213,27 @@ def hand_sdf(P, side):
 def head_parts(P, slit=True):
     """The head, and the pieces carved out of it."""
     cranium = ellipsoid(P, (0, 0.014, 1.728), (0.087, 0.098, 0.097))
-    face = ellipsoid(P, (0, -0.03, 1.672), (0.073, 0.077, 0.078))
+    F = FACE
+    face = ellipsoid(P, (0, -0.03, 1.672), F["face_r"])
     h = smin(cranium, face, 0.03)
+    jx, jz, jr = F["jaw"]
+    (cx, cy, cz), cr = F["cheek"]
     for s in (1, -1):
-        h = smin(h, sphere(P, (0.046 * s, -0.022, 1.635), 0.024), 0.03)                   # jaw corners
-        h = smin(h, ellipsoid(P, (0.045 * s, -0.06, 1.684), (0.018, 0.013, 0.013)), 0.02)   # soft cheeks
+        h = smin(h, sphere(P, (jx * s, -0.022, jz), jr), 0.03)                              # jaw corners
+        h = smin(h, ellipsoid(P, (cx * s, cy, cz), cr), 0.02)                               # cheeks
         h = smin(h, capsule(P, (0.02 * s, -0.079, 1.745), (0.05 * s, -0.072, 1.744), 0.007), 0.015)  # brow ridge
-    h = smin(h, ellipsoid(P, (0, -0.074, 1.603), (0.028, 0.022, 0.021)), 0.022)                # chin
+    h = smin(h, ellipsoid(P, (0, -0.074, 1.603), F["chin"]), 0.022)                         # chin
     # nose
     nose = round_cone(P, (0, -0.09, 1.712), (0, -0.111, 1.676), 0.009, 0.0115)
-    nose = smin(nose, sphere(P, (0, -0.1145, 1.672), 0.0135), 0.008)
+    nose = smin(nose, sphere(P, (0, -0.1145, 1.672), F["nose_r"]), 0.008)
     for s in (1, -1):
         nose = smin(nose, sphere(P, (0.0125 * s, -0.1025, 1.667), 0.0092), 0.006)
     h = smin(h, nose, 0.008)
     h = smin(h, lips_sdf(P), 0.006)
     # ears
     for s in (1, -1):
-        ear = ellipsoid(P, (0.083 * s, 0.018, 1.69), (0.011, 0.021, 0.031))
-        ear = ssub(ear, sphere(P, (0.097 * s, 0.014, 1.692), 0.0125), 0.003)
+        ear = ellipsoid(P, ((F["face_r"][0] + 0.01) * s, 0.018, 1.69), F["ear"])
+        ear = ssub(ear, sphere(P, ((F["face_r"][0] + 0.024) * s, 0.014, 1.692), F["ear"][0] * 1.15), 0.003)
         h = smin(h, ear, 0.006)
     # neck stub that tucks over the body's neck
     h = smin(h, capsule(P, (0, 0.012, 1.588), (0, 0.008, 1.665), 0.054), 0.02)
@@ -212,9 +259,9 @@ def mouth_hollow(P):
 
 
 # --- hair regions (angles around the skull centre) ---------------------------
+# HAIRLINE (set per character): (azimuth from the front, lowest elevation
+# with hair), degrees.
 SKULL = Vector((0, 0.014, 1.712))
-HAIRLINE = [(0, 26), (25, 25), (50, 17), (66, -14), (78, -16), (86, 15), (102, 15), (118, -2), (145, -32),
-            (180, -36)]           # (azimuth from the front, lowest elevation with hair), degrees
 
 
 def sph(P):
@@ -234,7 +281,10 @@ def hair_cap_sdf(P):
     h = head_parts(P, slit=False)
     az, el = sph(P)
     mask = (hairline_el(az) - el) * 0.0018        # degrees -> about metres at the skull's surface
-    return smax(h - 0.008, mask, 0.003)
+    thick = 0.008
+    if HAIR_STYLE == "swept":                     # fuller on top, short at the sides
+        thick = 0.005 + 0.0045 * sdf.smoothstep(1.74, 1.82, P[:, 2]) * sdf.smoothstep(0.06, -0.02, P[:, 1] - 0.0)
+    return smax(h - thick, mask, 0.003)
 
 
 def beard_sdf(P):
@@ -258,9 +308,59 @@ def beard_sdf(P):
 
 
 def brow_sdf(P, side):
-    pts = [mirror(p, side) for p in ((0.012, -0.0945, 1.7405), (0.03, -0.0965, 1.7475), (0.049, -0.0895, 1.748),
-                                     (0.064, -0.0785, 1.7415))]
-    return chain(P, pts, (0.0052, 0.0058, 0.0049, 0.0032), 0.003)
+    pts = [mirror(p, side) for p in BROW_PTS]
+    return chain(P, pts, BROW_RADII, 0.003)
+
+
+def rounded_rect(u, v, hu, hv, r):
+    qu, qv = np.abs(u) - hu + r, np.abs(v) - hv + r
+    return np.hypot(np.maximum(qu, 0), np.maximum(qv, 0)) + np.minimum(np.maximum(qu, qv), 0) - r
+
+
+def glasses_sdf(P):
+    """Black rectangular frames (head space): two rims, a bridge on the
+    nose and arms back to the ears. The front wraps a little round the face."""
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    ex, ey, ez = EYE
+    plane = ey - EYE_R - 0.0145 + (x / 0.07) ** 2 * 0.012
+    d = None
+    for s in (1, -1):
+        rim = np.abs(rounded_rect(x - (ex + 0.002) * s, z - (ez - 0.001), 0.0235, 0.0158, 0.006)) - 0.0031
+        d = rim if d is None else np.minimum(d, rim)
+    d = np.maximum(d, np.abs(y - plane) - 0.0026)
+    bridge = capsule(P, (-0.0125, ey - EYE_R - 0.0142, ez + 0.004), (0.0125, ey - EYE_R - 0.0142, ez + 0.004), 0.0027)
+    d = np.minimum(d, bridge)
+    for s in (1, -1):
+        hinge = (0.0605 * s, ey - EYE_R - 0.0145 + 0.012 * 0.75, ez + 0.006)
+        arm_ = capsule(P, hinge, ((FACE["face_r"][0] + 0.013) * s, 0.012, ez - 0.002), 0.0019)
+        d = np.minimum(d, arm_)
+    return d
+
+
+def placket_sdf(P):
+    """The buttoned front strip of a shirt."""
+    zs = np.linspace(0.98, 1.49, 24)
+    ys = np.array([front_y(z) for z in zs])
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    yc = np.interp(z, zs, ys) - 0.0008
+    return np.maximum.reduce([np.abs(x) - 0.0115, np.abs(y - yc) - 0.0016, z - 1.455, 1.0 - z]) - 0.0008
+
+
+def buttons_sdf(P):
+    d = None
+    for z in (1.43, 1.345, 1.26, 1.175, 1.09):
+        b = ellipsoid(P, (0, front_y(z) - 0.0035, z), (0.0058, 0.0024, 0.0058))
+        d = b if d is None else np.minimum(d, b)
+    return d
+
+
+def teeth_sdf(P, zc, rx, ry, front):
+    """A curved row of teeth: part of an elliptic band behind the lips."""
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    cy = front + ry
+    e = np.sqrt((x / rx) ** 2 + ((y - cy) / ry) ** 2)
+    band = np.abs(e - 1) * min(rx, ry) - 0.0022
+    return np.maximum.reduce([band, np.abs(z - zc) - 0.005, y - (cy - ry * 0.3)]) - 0.0008
 
 
 def vest_mask(P):
@@ -523,6 +623,8 @@ def on_cap(p, lift):
 
 
 def strand_paths(seed=4, count=135):
+    if HAIR_STYLE == "swept":
+        return swept_paths(seed)
     rng = random.Random(seed)
     parting = Vector((0.03, -0.02, 1.83))
     paths = []
@@ -563,6 +665,41 @@ def strand_paths(seed=4, count=135):
             q, _ = on_cap(q, lift0 + 0.004 * t + (0.004 if t > 0.6 else 0.0))
             pts.append(q)
         paths.append((pts, rng.uniform(0.0072, 0.0098)))
+    return paths
+
+
+def swept_paths(seed=7, count=170):
+    """Short hair brushed up off the forehead and back over the crown, with
+    neat short sides: thick clay ribbons, no curls."""
+    rng = random.Random(seed)
+    paths, tries = [], 0
+    while len(paths) < count and tries < count * 40:
+        tries += 1
+        p = Vector((rng.uniform(-1, 1), rng.uniform(-1.1, 1.0), rng.uniform(-0.1, 1.0))).normalized()
+        p = CAP_C + Vector((p.x * CAP_R.x, p.y * CAP_R.y, p.z * CAP_R.z))
+        az, el = sph(np.array([p], np.float32))
+        if el[0] < hairline_el(az[0]) + 3:
+            continue
+        lift0 = rng.uniform(0.004, 0.008)
+        p, nrm = on_cap(p, lift0)
+        top = p.z > 1.775
+        front = p.y < -0.02
+        length = rng.uniform(0.07, 0.11) if top else rng.uniform(0.04, 0.065)
+        side_sweep = rng.uniform(-0.15, 0.25)
+        steps = 14
+        pts = [p]
+        for i in range(1, steps + 1):
+            t = i / steps
+            nrm = on_cap(pts[-1], 0)[1]
+            flow = Vector((side_sweep * (1 if p.x >= 0 else -1) + (0.25 if p.x > 0 else -0.25) * (not top),
+                           1.0, -0.15 if top else -0.55))
+            fdir = (flow - nrm * flow.dot(nrm)).normalized()
+            step = length / steps
+            q = pts[-1] + fdir * step
+            quiff = 0.007 * math.sin(math.pi * min(1.0, t * 1.2)) * (1.0 if front and top else 0.35 if top else 0.0)
+            q, _ = on_cap(q, lift0 + quiff + 0.002 * t)
+            pts.append(q)
+        paths.append((pts, rng.uniform(0.0075, 0.0105) if top else rng.uniform(0.0055, 0.0075)))
     return paths
 
 
@@ -672,6 +809,7 @@ def build_eyes(coll, skin_mat):
 def build_model(coll, fine=1.0):
     """Mesh every part. `fine` < 1 makes coarser (faster) meshes."""
     S = SPEC
+    _MATS.clear()
     skin = clay("skin", S["skin"], rough=0.5, sss=0.12)
     lips = clay("lips", S["lips"], rough=0.45, sss=0.12)
     mouth = clay("mouth", "#5A2026", rough=0.6, sss=0.0, finger=0.02)
@@ -686,7 +824,8 @@ def build_model(coll, fine=1.0):
     vest = clay("vest", S["vest"], rough=0.75, sss=0.03, pattern="knit", pattern_strength=0.3, bump_dist=0.0006)
     tie = clay("tie", S["tie"], rough=0.45, sss=0.04, pattern="fabric", pattern_strength=0.08)
     belt = clay("belt", S["belt"], rough=0.4, sss=0.0)
-    teeth_m = clay("teeth", "#F3EEE2", rough=0.3, sss=0.05, finger=0.03)
+    teeth_m = clay("teeth", "#F5F1E8", rough=0.25, sss=0.05, finger=0.03)
+    buttons_m = clay("buttons", S["buttons"], rough=0.3, sss=0.02, finger=0.03)
 
     obs = {}
     st = lambda s: s / fine  # noqa: E731
@@ -742,20 +881,36 @@ def build_model(coll, fine=1.0):
         obs[f"eye.{s}"] = eyes[s]
         obs[f"lid_upper.{s}"], obs[f"lid_lower.{s}"] = lids[s]
 
-    # teeth (upper on the head, lower on the jaw)
-    for nm, z, y in (("teeth_upper", MOUTH_Z + 0.006, -0.0855), ("teeth_lower", MOUTH_Z - 0.0067, -0.0835)):
-        v, q = sdf.mesh_sdf(lambda P, z=z, y=y: box(P, (0, y, z), (0.019, 0.006, 0.0045), 0.003),
-                            (-0.03, y - 0.015, z - 0.012), (0.03, y + 0.015, z + 0.012), 0.001)
+    # teeth: curved rows, the upper on the head, the lower on the jaw
+    for nm, zc, rx, ry, front in (("teeth_upper", MOUTH_Z + 0.0062, 0.026, 0.03, -0.0915),
+                                  ("teeth_lower", MOUTH_Z - 0.0068, 0.023, 0.028, -0.0895)):
+        v, q = sdf.mesh_sdf(lambda P, a=(zc, rx, ry, front): teeth_sdf(P, *a), (-0.034, -0.1, zc - 0.009),
+                            (0.034, -0.05, zc + 0.009), 0.0008)
         obs[nm] = to_object(nm, v, q, coll, (teeth_m,), smooth_iters=1, head=True)
 
-    # clothes on top: vest (knit body, ribbed trims), collar, tie, belt
-    v, q = sdf.mesh_sdf(vest_sdf, (-0.26, -0.16, 0.96), (0.26, 0.16, 1.53), st(0.004))
-    c = centroids(v, q)
-    obs["vest"] = to_object("vest", v, q, coll, (vest,))       # one knit; the trims are a rolled edge
+    if S["glasses_on"]:
+        frame = clay("glasses", S["glasses"], rough=0.42, sss=0.0, finger=0.03)
+        frame.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.25
+        v, q = sdf.mesh_sdf(glasses_sdf, (-0.105, -0.12, 1.68), (0.105, 0.03, 1.735), st(0.0011))
+        obs["glasses"] = to_object("glasses", v, q, coll, (frame,), smooth_iters=1, head=True)
+
+    # clothes on top: vest (knit body, rolled trims), collar, tie or buttoned front, belt
+    if S["vest_on"]:
+        v, q = sdf.mesh_sdf(vest_sdf, (-0.26, -0.16, 0.96), (0.26, 0.16, 1.53), st(0.004))
+        obs["vest"] = to_object("vest", v, q, coll, (vest,))
     v, q = sdf.mesh_sdf(collar_sdf, (-0.1, -0.11, 1.42), (0.1, 0.1, 1.56), st(0.0016))
     obs["collar"] = to_object("collar", v, q, coll, (shirt,))
-    v, q = sdf.mesh_sdf(tie_sdf, (-0.06, -0.2, 1.04), (0.06, -0.05, 1.51), st(0.0016))
-    obs["tie"] = to_object("tie", v, q, coll, (tie,))
+    if S["tie_on"]:
+        v, q = sdf.mesh_sdf(tie_sdf, (-0.06, -0.2, 1.04), (0.06, -0.05, 1.51), st(0.0016))
+        obs["tie"] = to_object("tie", v, q, coll, (tie,))
+    if S["buttons_on"]:
+        v, q = sdf.mesh_sdf(placket_sdf, (-0.03, -0.2, 0.98), (0.03, -0.05, 1.47), st(0.0018))
+        obs["placket"] = to_object("placket", v, q, coll, (shirt,))
+        v, q = sdf.mesh_sdf(buttons_sdf, (-0.012, -0.2, 1.07), (0.012, -0.05, 1.45), 0.0009)
+        obs["buttons"] = to_object("buttons", v, q, coll, (buttons_m,), smooth_iters=1)
     v, q = sdf.mesh_sdf(belt_sdf, (-0.22, -0.16, 0.95), (0.22, 0.16, 1.02), st(0.003))
     obs["belt"] = to_object("belt", v, q, coll, (belt,))
     return obs
+
+
+configure(CHARACTER)

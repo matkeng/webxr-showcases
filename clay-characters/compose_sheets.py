@@ -1,7 +1,7 @@
 """
 Lay the preview stills (previews/shots) out as labelled contact sheets.
 
-    python compose_sheets.py          # needs Pillow
+    python compose_sheets.py graham       # needs Pillow
 """
 
 import os
@@ -9,8 +9,7 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SHOTS = os.path.join(HERE, "previews", "shots")
-OUT = os.path.join(HERE, "previews")
+SHOTS = OUT = None
 BG, INK = (236, 229, 219), (60, 48, 40)
 
 
@@ -46,22 +45,27 @@ def sheet(name, title, items, cols, cell, pad=16, label_h=34):
     print("wrote", name)
 
 
-def main():
-    sheet("ellis_turnaround.jpg", "Ellis - clay character turnaround (rest A-pose / relaxed)",
+def main(cid="ellis"):
+    global SHOTS, OUT
+    OUT = os.path.join(HERE, "previews", cid)
+    SHOTS = os.path.join(OUT, "shots")
+    nm = cid.capitalize()
+    sheet(f"{cid}_turnaround.jpg", f"{nm} - clay character turnaround (rest A-pose / relaxed)",
           [(f"turnaround_rest_{a:03d}", f"rest {a}°") for a in (0, 35, 90, 180)] +
           [(f"turnaround_relaxed_{a:03d}", f"relaxed {a}°") for a in (0, 35, 90, 180)], 4, (420, 584))
     faces = ("neutral", "happy", "laugh", "surprised", "sad", "angry", "worried", "scared", "sleepy",
              "determined", "wink", "confused", "look_left", "look_up")
-    sheet("ellis_expressions.jpg", "Ellis - expressions (brows, lids, eyes, face shapes)",
+    sheet(f"{cid}_expressions.jpg", f"{nm} - expressions (brows, lids, eyes, face shapes)",
           [(f"face_{n}", n) for n in faces], 7, (300, 355))
     mouths = ("rest", "mbp", "ee", "eh", "aa", "oh", "oo", "fv", "l", "smile", "grin", "frown")
-    sheet("ellis_mouths.jpg", "Ellis - lip-sync mouths (jaw bone + shape keys)",
+    sheet(f"{cid}_mouths.jpg", f"{nm} - lip-sync mouths (jaw bone + shape keys)",
           [(f"mouth_{n}", n) for n in mouths], 6, (300, 355))
     poses = [("idle", 49), ("walk", 1), ("walk", 25), ("talk", 30), ("wave", 26), ("point", 24), ("shrug", 20),
              ("think", 30), ("nod", 6), ("look_around", 20), ("sit", 25)]
-    sheet("ellis_poses.jpg", "Ellis - frames from the built-in actions",
+    sheet(f"{cid}_poses.jpg", f"{nm} - frames from the built-in actions",
           [("portrait", "portrait")] + [(f"pose_{a}_{f:02d}", f"{a} f{f}") for a, f in poses], 6, (330, 458))
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(sys.argv[1] if len(sys.argv) > 1 else "ellis")
