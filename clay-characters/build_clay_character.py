@@ -148,9 +148,15 @@ def set_render(sc, samples, res):
     sc.view_settings.exposure = -0.55          # keeps skin and hair colours from washing out
 
 
+RESUME = False
+
+
 def shoot(sc, name):
     os.makedirs(SHOTS, exist_ok=True)
     sc.render.filepath = os.path.join(SHOTS, name + ".jpg")
+    if RESUME and os.path.exists(sc.render.filepath):
+        print("   (kept)", name)
+        return
     bpy.ops.render.render(write_still=True)
     print("  ", name)
 
@@ -273,9 +279,11 @@ def main():
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--no-renders", action="store_true")
     ap.add_argument("--no-glb", action="store_true")
+    ap.add_argument("--resume", action="store_true", help="keep stills that already exist")
     args = ap.parse_args(argv)
 
-    global SHOTS
+    global SHOTS, RESUME
+    RESUME = args.resume
     M.configure(args.character)
     name = M.SPEC["name"]
     SHOTS = os.path.join(HERE, "previews", args.character, "shots")
