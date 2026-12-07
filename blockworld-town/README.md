@@ -27,6 +27,8 @@ blender --background --python build_town.py -- \
 | `--samples` | 32 | Cycles samples |
 | `--no-cast` | off | Leave the characters out |
 | `--seed` | 7 | Changes house styles, roofs and tree shapes |
+| `--weather NAME` | none | Apply a weather preset (see [Weather](#weather)) before rendering or saving |
+| `--weather-sheet DIR` | none | Render one shot per weather preset, plus `weather_sheet.jpg` |
 
 Scale is 1 Blender unit = 1 m = 1 block, so the 2 m characters fit doors, buses and sidewalks.
 
@@ -45,7 +47,7 @@ The scene is organised into collections under **Town**, each listed below.
 | Airport | Runway with markings, taxiways, apron, terminal, control tower, hangar, windsock and three airliners |
 | Zoo | Gate, paths and 12 themed pens holding 67 rigged animals of 20 species (see below) |
 | Cast | The 24 characters at their workplaces, each playing idle, walk or wave. They carry the full set of motions and the lip-sync face from `../blockworld-character`, so `motions.perform()` and `lipsync.say()` work on them directly. |
-| Cameras | `cam_street` (eye level, like the concept), `cam_aerial`, `cam_high_street`, `cam_civic`, `cam_airport`, `cam_zoo`, `cam_zoo_wide` |
+| Cameras | `cam_street` (eye level, like the concept), `cam_aerial`, `cam_high_street`, `cam_civic`, `cam_airport`, `cam_zoo`, `cam_zoo_wide`, `cam_xmas` |
 
 Each building and vehicle is its own named object, and each animal is its own rig, so you can move, delete or duplicate
 it freely. Trees, hedges and street props are joined into one object each to keep the scene light.
@@ -90,6 +92,55 @@ path, length = bt.path_object("route_new", bpy.data.collections["Routes"],
                               bt.rounded_loop(-62, -2, 2, 62))
 bt.drive(car, path, length, frames=400)
 ```
+
+## Weather
+
+`weather.py` switches the whole town between nine looks:
+
+![weather](previews/weather_sheet.jpg)
+
+| Preset | What changes |
+|---|---|
+| `sunny` | Clear blue sky, high sun, a few white voxel clouds |
+| `spring` | Lush green grass, pink and white blossom on the trees, flower clumps along the streets, soft haze |
+| `sunrise` | Low orange sun from the east, pink sky, long shadows, street lamps and some windows still lit |
+| `hot_dusty` | Yellow haze, scorched straw grass, dust on every top surface, dust specks blowing in the wind |
+| `raining` | Grey overcast, dark wet roads with mirror puddles, rain, lit windows |
+| `stormy` | Dark low clouds, heavy slanted rain, lightning flashes with a bolt (frames 52, 55, 190, 193, 196, 400, 403, 610), lamps on |
+| `winter` | Patchy snow on roads and roofs, frosted trees, frozen ponds, light snowfall, snowmen |
+| `winter_christmas` | Snowy dusk, Christmas lights along the house and shop roof lines, a town Christmas tree with star and presents, warm windows, snowmen |
+| `heavy_snow` | White-out: thick snow on everything, dense fog, large flakes in a blizzard |
+
+From Python, inside Blender:
+
+```python
+import weather                      # blockworld-town/weather.py
+weather.apply("winter_christmas")   # uses the scene camera
+weather.apply("raining", camera=bpy.data.objects["cam_high_street"])
+weather.set_camera(cam)             # after a camera switch: rain and snow follow the new camera
+```
+
+In the saved `blockworld_town.blend` (left on `sunny`), `weather.py` is stored as a text block.
+Open the Scripting tab, pick `weather.py` and press **Run Script**. A **Weather** tab then
+appears in the 3D view sidebar (press N), with one button per preset and a "Weather follows
+active camera" button.
+
+How it works, for editing presets (`PRESETS` at the top of `weather.py`):
+
+* **Surfaces:** one shader group, `weather_surface`, is inserted into every `town_*` material.
+  It adds snow to faces that point up, plus wetness, puddles, dust, dry or lush grass, blossom,
+  frost and ice, set by the preset's 0–1 values. Characters and animals are left alone.
+* **Sky and light:** each preset sets the world gradient, the sun's height, direction, colour
+  and softness, the street-lamp point lights, and the window glow.
+* **Fog:** the Mist pass is mixed over the image in the compositor (`weather_fog` group).
+  Set `fog_density`, `fog_start` and `fog_depth` per preset.
+* **Precipitation:** a single geometry-nodes object (`precip_rain`, `precip_snow` or
+  `precip_dust`) fills a box in front of the active camera and loops forever. It works on any
+  frame and with any camera, and the first few metres in front of the lens stay clear.
+* **Extras:** clouds, snowmen, flowers, the Christmas tree and the lights are ordinary meshes
+  in the **Weather** collection. `apply()` deletes that collection's contents before building
+  the next preset.
+* The Christmas shot uses `cam_xmas`, which looks at the tree lot on the main street.
 
 ## Adding to the town
 

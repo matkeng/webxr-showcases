@@ -1329,6 +1329,7 @@ CAMERAS = {  # name: (location, target, lens)
     "cam_airport": ((-70, -90, 26), (-5, -140, 2), 28),
     "cam_zoo": ((97, -1, 6.5), (126, 21, 1.2), 22),
     "cam_zoo_wide": ((96, -40, 22), (160, 14, 0), 24),
+    "cam_xmas": ((-18.5, 5.0, 2.3), (-11.5, -12, 4.2), 24),     # the Christmas-tree lot
 }
 
 
@@ -1416,6 +1417,72 @@ def build(with_cast=True, seed=7):
     return cams
 
 
+def _weather():
+    sys.path.insert(0, HERE)
+    import weather  # noqa: E402
+    return weather
+
+
+def use_camera(cam):
+    """Make `cam` the scene camera; snow and rain follow it."""
+    bpy.context.scene.camera = cam
+    if "Weather" in bpy.data.collections:
+        _weather().set_camera(cam)
+
+
+WEATHER_SHOTS = {  # preset: (camera, frame) for the weather sheet
+    "sunny": ("cam_street", 200), "spring": ("cam_street", 200), "sunrise": ("cam_street", 200),
+    "hot_dusty": ("cam_street", 200), "raining": ("cam_street", 200), "stormy": ("cam_street", 190),
+    "winter": ("cam_street", 200), "winter_christmas": ("cam_xmas", 200), "heavy_snow": ("cam_street", 200),
+}
+
+
+def render_weather(cams, out_dir, size=(960, 540)):
+    """One shot per weather preset, plus weather_sheet.jpg."""
+    weather = _weather()
+    os.makedirs(out_dir, exist_ok=True)
+    sc = bpy.context.scene
+    sc.render.resolution_x, sc.render.resolution_y = size
+    fmt = sc.render.image_settings.file_format
+    sc.render.image_settings.file_format, sc.render.image_settings.quality = "JPEG", 90
+    paths = []
+    for name, (cam, frame) in WEATHER_SHOTS.items():
+        sc.camera = cams[cam]
+        weather.apply(name, cams[cam])
+        sc.frame_set(frame)
+        sc.render.filepath = os.path.join(out_dir, f"weather_{name}.jpg")
+        bpy.ops.render.render(write_still=True)
+        paths.append((sc.render.filepath, name))
+    sc.render.image_settings.file_format = fmt
+    weather.apply("sunny", cams["cam_street"])       # leave the town on a clear day
+    use_camera(cams["cam_street"])
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+        ims = [(Image.open(p).convert("RGB"), n) for p, n in paths]
+        w, h = ims[0][0].size
+        sheet = Image.new("RGB", (w * 3, h * 3))
+        d = ImageDraw.Draw(sheet)
+        font = ImageFont.truetype(FONT_PATH, 30)
+        for i, (im, n) in enumerate(ims):
+            x, y = (i % 3) * w, (i // 3) * h
+            sheet.paste(im, (x, y))
+            label = n.replace("_", " ").title()
+            tw = d.textlength(label, font=font)
+            d.rounded_rectangle((x + 14, y + 14, x + 42 + tw, y + 62), radius=20, fill=(30, 33, 40))
+            d.text((x + 28, y + 19), label, fill=(255, 255, 255), font=font)
+        sheet.resize((int(w * 1.5), int(h * 1.5))).save(os.path.join(out_dir, "weather_sheet.jpg"), quality=88)
+    except ImportError:
+        pass
+    return paths
+
+
+def embed_weather_script():
+    """Keep weather.py inside the .blend, so the Weather panel can be
+    started from the Scripting tab without this folder."""
+    txt = bpy.data.texts.get("weather.py") or bpy.data.texts.new("weather.py")
+    txt.from_string(open(os.path.join(HERE, "weather.py"), encoding="utf-8").read())
+
+
 def render_shots(cams, out_dir, size=(1280, 720), frame=200):
     os.makedirs(out_dir, exist_ok=True)
     sc = bpy.context.scene
@@ -1423,11 +1490,11 @@ def render_shots(cams, out_dir, size=(1280, 720), frame=200):
     sc.frame_set(frame)
     paths = []
     for name in ("cam_street", "cam_aerial", "cam_high_street", "cam_civic", "cam_airport", "cam_zoo"):
-        sc.camera = cams[name]
+        use_camera(cams[name])
         sc.render.filepath = os.path.join(out_dir, f"{name}.png")
         bpy.ops.render.render(write_still=True)
         paths.append(sc.render.filepath)
-    sc.camera = cams["cam_street"]
+    use_camera(cams["cam_street"])
     try:
         from PIL import Image
         ims = [Image.open(p).convert("RGB") for p in paths]
@@ -1450,6 +1517,8 @@ def parse_args():
     p.add_argument("--samples", type=int, default=32)
     p.add_argument("--no-cast", action="store_true", help="leave the characters out")
     p.add_argument("--seed", type=int, default=7, help="changes house styles and tree shapes")
+    p.add_argument("--weather", help="weather preset: " + ", ".join(WEATHER_SHOTS))
+    p.add_argument("--weather-sheet", help="render one shot per weather preset into this folder")
     return p.parse_args(argv)
 
 
@@ -1457,9 +1526,14 @@ def main():
     args = parse_args()
     cams = build(not args.no_cast, args.seed)
     set_engine(args.engine, args.samples)
+    if args.weather_sheet:
+        render_weather(cams, args.weather_sheet)
+    if args.weather:
+        _weather().apply(args.weather, cams["cam_street"])
     if args.render:
         render_shots(cams, args.render)
     if args.save:
+        embed_weather_script()
         os.makedirs(os.path.dirname(os.path.abspath(args.save)), exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.save))
 
