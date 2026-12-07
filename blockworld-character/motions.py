@@ -9,6 +9,8 @@ Actions (built once per body type, shared by every rig; children get
   Everyday      pick_up, carry, sit_chair, type, drive, push, throw, salute,
                 kneel, jump
   Action        climb, fall, get_up, fall_back
+  TV studio     sit_talk, sit_listen, present, operate_camera, hold_boom, cue,
+                stir, pour
 
 Shot helpers (see the README for a worked example):
   perform(rig, [("walk", 48), ("wave", 32), ...], start)
@@ -574,6 +576,136 @@ def make_fall_back(rig, lay, name):
     return a.finish()
 
 
+# ---------------------------------------------------------------------------
+# TV studio: presenters at a desk or on a sofa, weather wall, crew
+# ---------------------------------------------------------------------------
+def make_sit_talk(rig, lay, name):
+    """Seated and talking: hands explain above a desk, head nods along."""
+    a = anim(rig, name, 96)
+    keys = [  # (frame, R upper x, R fore, L upper x, L fore, head x, head y, torso y)
+        (1, 38, 52, 36, 50, 0, 0, 0), (16, 48, 78, 38, 54, 4, -5, 3), (30, 40, 60, 50, 80, -2, 4, -2),
+        (46, 52, 88, 42, 62, 3, 6, 2), (60, 38, 55, 52, 86, -3, -3, -3), (76, 50, 80, 38, 56, 4, 2, 2),
+        (97, 38, 52, 36, 50, 0, 0, 0)]
+    for f, rx, rf, lx, lf, hx, hy, ty in keys:
+        seated(a, f, lay, lean=4)
+        a.rot("upper_arm.R", f, x=rx, z=-10)
+        a.rot("forearm.R", f, x=rf)
+        a.rot("upper_arm.L", f, x=lx, z=10)
+        a.rot("forearm.L", f, x=lf)
+        a.rot("head", f, x=hx, y=hy)
+        a.rot("torso", f, x=4, y=ty)
+    return a.finish()
+
+
+def make_sit_listen(rig, lay, name):
+    """Seated, hands resting forward (on a desk or knees), nodding now and then."""
+    a = anim(rig, name, 96)
+    for f, hx, hy in ((1, 0, 0), (20, 6, 0), (30, 0, 0), (40, 6, 0), (52, 0, 0), (75, -2, 8), (97, 0, 0)):
+        seated(a, f, lay, lean=3)
+        arms(a, f, x=36, z=8, fore=48)
+        a.rot("head", f, x=hx, y=hy)
+    a.face(1, "happy", mouth=None)
+    a.face(60, "blink", mouth=None)
+    a.face(63, "happy", mouth=None)
+    return a.finish()
+
+
+def make_present(rig, lay, name):
+    """Weather presenter: the right arm sweeps across a screen on the
+    presenter's right while the left hand gestures. Stand with the screen
+    to the character's right (-X when facing -Y)."""
+    a = anim(rig, name, 96)
+    for f, sweep, lift, lx, lf, hy in ((1, 62, 30, 20, 40, -12), (24, 70, 52, 30, 60, -22),
+                                       (48, 66, 18, 18, 35, -8), (72, 74, 40, 28, 62, -20),
+                                       (97, 62, 30, 20, 40, -12)):
+        a.rot("upper_arm.R", f, x=lift, z=-sweep)
+        a.rot("forearm.R", f, x=12)
+        a.rot("upper_arm.L", f, x=lx, z=8)
+        a.rot("forearm.L", f, x=lf)
+        a.rot("head", f, y=hy)
+        a.rot("torso", f, y=hy / 3)
+    return a.finish()
+
+
+def make_operate_camera(rig, lay, name):
+    """Hands on a studio camera's pan bars, eyes on the viewfinder."""
+    a = anim(rig, name, 96)
+    for f, pan, tilt in ((1, 0, 0), (30, 5, 1), (60, -4, -1), (97, 0, 0)):
+        arms(a, f, x=48, z=14, fore=42)
+        a.rot("torso", f, x=6, y=pan)
+        a.rot("head", f, x=10 + tilt, y=pan / 2)
+    a.face(1, "determined", mouth=None)
+    return a.finish()
+
+
+def make_hold_boom(rig, lay, name):
+    """Holding a boom pole up over the action."""
+    a = anim(rig, name, 96)
+    for f, sway in ((1, 0), (48, 1), (97, 0)):
+        a.rot("upper_arm.R", f, x=155 + 4 * sway, z=-6)
+        a.rot("forearm.R", f, x=10)
+        a.rot("upper_arm.L", f, x=128 + 4 * sway, z=14)
+        a.rot("forearm.L", f, x=28)
+        a.rot("torso", f, x=-4, y=6 * sway - 3)
+        a.rot("head", f, x=-14)
+    return a.finish()
+
+
+def make_cue(rig, lay, name):
+    """Floor manager: count down with a raised hand, then cue the presenter."""
+    a = anim(rig, name, 48, cyclic=False)
+    arms(a, 1)
+    a.rot("upper_arm.R", 8, x=155, z=-10)
+    a.rot("forearm.R", 8, x=20)
+    for f in (14, 20, 26):
+        a.rot("head", f - 3, x=0)
+        a.rot("head", f, x=6)
+    a.rot("upper_arm.R", 30, x=150, z=-10)
+    a.rot("forearm.R", 30, x=10)
+    a.rot("upper_arm.R", 38, x=82, z=-6)
+    a.rot("forearm.R", 38, x=0)
+    a.rot("upper_arm.R", 48, x=80, z=-6)
+    a.rot("forearm.R", 48, x=0)
+    a.rot("head", 48, x=0)
+    a.face(1, "determined", mouth=None)
+    return a.finish()
+
+
+def make_stir(rig, lay, name):
+    """Standing at a counter, stirring a pot with the right hand while the
+    left steadies it. Counter top at about 0.9 m, just in front."""
+    a = anim(rig, name, 32)
+
+    def pose(f, t):
+        c, s_ = math.cos(2 * math.pi * t), math.sin(2 * math.pi * t)
+        a.rot("upper_arm.R", f, x=46 + 6 * s_, z=-8 + 8 * c)
+        a.rot("forearm.R", f, x=46 - 6 * s_)
+        a.rot("upper_arm.L", f, x=38, z=10)
+        a.rot("forearm.L", f, x=52)
+        a.rot("torso", f, x=6, y=2 * c)
+        a.rot("head", f, x=14, y=3 * s_)
+
+    bc.cycle(a, 8, pose)
+    return a.finish()
+
+
+def make_pour(rig, lay, name):
+    """Holding a flask up in the right hand and tipping it into a beaker
+    held in the left (science experiments, pouring batter)."""
+    a = anim(rig, name, 72)
+    for f, tip, lift in ((1, 0, 0), (18, 0, 6), (30, -55, 8), (48, -60, 8), (60, 0, 4), (73, 0, 0)):
+        a.rot("upper_arm.R", f, x=62 + lift, z=-14)
+        a.rot("forearm.R", f, x=38, y=tip)
+        a.rot("upper_arm.L", f, x=44, z=6)
+        a.rot("forearm.L", f, x=48)
+        a.rot("torso", f, x=4)
+        a.rot("head", f, x=12, y=-6)
+    a.face(1, "determined", mouth=None)
+    a.face(30, "surprised", mouth=None)
+    a.face(56, "happy", mouth=None)
+    return a.finish()
+
+
 MOTION_MAKERS = [
     ("talk", make_talk), ("talk_excited", make_talk_excited), ("point", make_point), ("shrug", make_shrug),
     ("nod", make_nod), ("shake_head", make_shake_head), ("think", make_think),
@@ -583,6 +715,9 @@ MOTION_MAKERS = [
     ("drive", make_drive), ("push", make_push), ("throw", make_throw), ("salute", make_salute),
     ("kneel", make_kneel), ("jump", make_jump),
     ("climb", make_climb), ("fall", make_fall), ("get_up", make_get_up), ("fall_back", make_fall_back),
+    ("sit_talk", make_sit_talk), ("sit_listen", make_sit_listen), ("present", make_present),
+    ("operate_camera", make_operate_camera), ("hold_boom", make_hold_boom), ("cue", make_cue),
+    ("stir", make_stir), ("pour", make_pour),
 ]
 
 

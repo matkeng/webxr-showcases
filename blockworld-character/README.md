@@ -139,12 +139,13 @@ lipsync.say(rig, cues=cues, start=120, audio="audio/line07.wav", expression="wor
 | Feelings | `cheer`, `clap`, `dance`, `cower`, `look_around` |
 | Everyday | `pick_up`, `carry`, `sit_chair`, `type`, `drive`, `push`, `throw`, `salute`, `kneel`, `jump` |
 | Action | `climb`, `fall`, `get_up`, `fall_back` |
+| TV studio | `sit_talk`, `sit_listen`, `present`, `operate_camera`, `hold_boom`, `cue`, `stir`, `pour` (see `../blockworld-studio`) |
 
 * **Loops vs one-shots:** loops repeat. One-shots (`point`, `shrug`, `pick_up`, `throw`,
-  `salute`, `jump`, `fall`, `get_up`, `fall_back`) play once and hold their last pose.
+  `salute`, `jump`, `fall`, `get_up`, `fall_back`, `cue`) play once and hold their last pose.
   `fall` ends lying face down, which is where `get_up` starts. `pick_up` ends in the `carry`
   pose.
-* **Seated motions:** `sit_chair`, `type` and `drive` sit on a seat at knee height (0.375 m
+* **Seated motions:** `sit_chair`, `type`, `drive`, `sit_talk` and `sit_listen` sit on a seat at knee height (0.375 m
   for adults, 0.25 m for children). Place the root just in front of the seat.
 * **Moving actions:** `walk`, `run`, `carry`, `push` and `climb` play on the spot. Move the rig
   with `walk_path` / `climb_to` below, which match the speed to the footsteps.
@@ -235,7 +236,9 @@ dict(id="postie", label="Postal Worker", shirt="#E53935", pants="#263A68",
 
 ## The .glb files
 
-Each file contains the skinned mesh and one clip per action (32 in all), for
+Each file contains the skinned mesh and one clip per action (32 in all; the eight TV-studio
+motions came later: build_character.py adds them to any rig it builds, but these exports
+predate them), for
 `THREE.AnimationMixer`. The face switches are Blender drivers and aren't exported. In three.js,
 offset the textures instead:
 
