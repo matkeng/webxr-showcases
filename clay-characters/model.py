@@ -261,6 +261,7 @@ def mouth_hollow(P):
 # --- hair regions (angles around the skull centre) ---------------------------
 # HAIRLINE (set per character): (azimuth from the front, lowest elevation
 # with hair), degrees.
+EYE_TOE = 7.0      # degrees each eye turns in at rest
 SKULL = Vector((0, 0.014, 1.712))
 
 
@@ -358,15 +359,15 @@ def glasses_sdf(P):
     plane = ey - EYE_R - 0.0145 + (x / 0.07) ** 2 * 0.012
     d = None
     for s in (1, -1):
-        rim = np.abs(rounded_rect(x - (ex + 0.002) * s, z - (ez - 0.001), EYE_R * 1.42, EYE_R * 1.0,
+        rim = np.abs(rounded_rect(x - (ex + 0.002) * s, z - (ez - 0.001), EYE_R * 1.3, EYE_R * 0.95,
                                   0.007)) - 0.0031
         d = rim if d is None else np.minimum(d, rim)
     d = np.maximum(d, np.abs(y - plane) - 0.0026)
-    bx = ex + 0.002 - EYE_R * 1.42
+    bx = ex + 0.002 - EYE_R * 1.3
     bridge = capsule(P, (-bx, ey - EYE_R - 0.0142, ez + 0.004), (bx, ey - EYE_R - 0.0142, ez + 0.004), 0.0027)
     d = np.minimum(d, bridge)
     for s in (1, -1):
-        hx = ex + 0.002 + EYE_R * 1.42 + 0.002
+        hx = ex + 0.002 + EYE_R * 1.3 + 0.002
         hinge = (hx * s, ey - EYE_R - 0.0145 + (hx / 0.07) ** 2 * 0.012, ez + 0.006)
         arm_ = capsule(P, hinge, ((FACE["face_r"][0] + 0.013) * s, 0.012, ez - 0.002), 0.0019)
         d = np.minimum(d, arm_)
@@ -835,6 +836,9 @@ def build_eyes(coll, skin_mat):
         ob = bpy.data.objects.new(f"eye.{s}", me)
         coll.objects.link(ob)
         ob.location = c
+        # toed in a little at rest: wide-set cartoon eyes looking straight
+        # ahead read as drifting apart
+        ob.rotation_euler = (0, 0, -side * math.radians(EYE_TOE))
         eyes[s] = ob
         # upper lid: a cap around "up", tipped forward so its edge rests on the iris
         up = sphere_cap(f"lid_upper.{s}", coll, (0, 0, 0), (EYE_R + 0.0045) * HEAD_SCALE, 60, (0, 0, 1), lid_mat)
