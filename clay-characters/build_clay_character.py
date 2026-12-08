@@ -232,9 +232,9 @@ def render_portrait(sc, rig, cam, quick, studio_coll):
     rim = area(pset, "p_rim", (-0.7, 0.9, 2.1), (0, 0, 1.7), 70, 0.6, (1.0, 0.85, 0.7))
     for l in (key, fill, rim):
         l.hide_render = False
-    p = face_of(A.merge(A.EXPRESSIONS["happy"], {"face": {"smile": 0.3, "beam": 0.9}, "jaw": (5, 0, 0)},
+    p = face_of(A.merge(A.EXPRESSIONS["happy"], {"face": {"smile": 0.35, "beam": 0.9}, "jaw": (3, 0, 0)},
                         A.sym(lid=(6, 0, 0)), {"head": (-2, -8, 3), "neck": (0, -4, 0), "chest": (0, -10, 0)},
-                        A.sym(eye=(0, 0, -5))))
+                        A.sym(eye=(-2, 0, -6))))
     posed(sc, rig, p)
     t = M.headpt((0, -0.02, 1.66))
     orbit(cam, -14, 3, 1.25, t, 85)

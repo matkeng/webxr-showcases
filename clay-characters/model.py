@@ -31,27 +31,27 @@ CHARACTERS = {
                   trousers="#4B4239", belt="#3A2A20", shoes="#4A2E1E", buttons="#E8D8B6"),
         beard_on=False,          # True gives him a short clay beard and moustache
         vest_on=True, tie_on=True, glasses_on=False, buttons_on=False,
-        eye=(0.039, -0.0695, 1.7075), eye_r=0.0212, brow=(0.039, -0.095, 1.751),
-        brow_pts=((0.013, -0.0945, 1.7455), (0.031, -0.0965, 1.7525), (0.051, -0.0895, 1.753),
-                  (0.066, -0.0785, 1.7465)), brow_r=(0.0052, 0.0058, 0.0049, 0.0032),
+        eye=(0.041, -0.0675, 1.708), eye_r=0.0254, brow=(0.041, -0.095, 1.755),
+        brow_pts=((0.014, -0.0945, 1.7495), (0.032, -0.0965, 1.7565), (0.053, -0.0895, 1.757),
+                  (0.068, -0.0785, 1.7505)), brow_r=(0.0052, 0.0058, 0.0049, 0.0032),
         face=dict(face_r=(0.073, 0.077, 0.078), jaw=(0.046, 1.635, 0.024),
                   cheek=((0.045, -0.06, 1.684), (0.018, 0.013, 0.013)), chin=(0.028, 0.022, 0.021),
                   nose_r=0.0135, ear=(0.011, 0.021, 0.031)),
         hair_style="curls",
-        hairline=[(0, 26), (25, 25), (50, 17), (66, -14), (78, -16), (86, 15), (102, 15), (118, -2), (145, -32),
+        hairline=[(0, 29), (25, 28), (50, 17), (66, -14), (78, -16), (86, 15), (102, 15), (118, -2), (145, -32),
                   (180, -36)],
     ),
     # Graham: silver hair swept up and back, black rectangular glasses, a big
     # friendly grin, wide jaw and round cheeks, blue button-up shirt
     "graham": dict(
-        spec=dict(name="Graham", skin="#D98D62", lid="#CC7F58", lips="#BF6E5A", hair="#B5B0A9", beard="#B5B0A9",
+        spec=dict(name="Graham", skin="#D98D62", lid="#CC7F58", lips="#BF6E5A", hair="#A39E97", beard="#A39E97",
                   brows="#62584F", iris="#3F7FC6", shirt="#4F7FC0", vest="#4F7FC0", tie="#4F7FC0",
                   trousers="#3B3E46", belt="#1F1F22", shoes="#2E2620", buttons="#DCE3EA", glasses="#141416"),
         beard_on=False,
         vest_on=False, tie_on=False, glasses_on=True, buttons_on=True,
-        eye=(0.038, -0.0705, 1.707), eye_r=0.0198, brow=(0.038, -0.094, 1.748),
-        brow_pts=((0.014, -0.0935, 1.7425), (0.031, -0.0955, 1.7485), (0.05, -0.0895, 1.7495),
-                  (0.065, -0.0795, 1.7445)), brow_r=(0.0042, 0.0045, 0.0039, 0.0026),
+        eye=(0.040, -0.0685, 1.7075), eye_r=0.0238, brow=(0.040, -0.094, 1.752),
+        brow_pts=((0.015, -0.0935, 1.7465), (0.032, -0.0955, 1.7525), (0.052, -0.0895, 1.7535),
+                  (0.067, -0.0795, 1.7485)), brow_r=(0.0042, 0.0045, 0.0039, 0.0026),
         face=dict(face_r=(0.078, 0.078, 0.079), jaw=(0.05, 1.635, 0.025),
                   cheek=((0.047, -0.064, 1.672), (0.022, 0.017, 0.017)), chin=(0.032, 0.023, 0.021),
                   nose_r=0.0152, ear=(0.0135, 0.024, 0.035)),
@@ -277,17 +277,41 @@ def hairline_el(az):
     return np.interp(az, a, e)
 
 
+def lock_profile(phi, spacing):
+    """Molded locks: 1 across each broad rounded lock, dipping to 0 in a
+    narrow groove between neighbours. phi and spacing in degrees."""
+    return np.abs(np.sin(np.radians(phi) * 180.0 / spacing)) ** 0.45
+
+
 def hair_cap_sdf(P):
+    """One solid, chunky moulded hairpiece (toy-figure style): a thick shell
+    with a clean rounded edge, carved into a few big locks."""
     h = head_parts(P, slit=False)
     az, el = sph(P)
-    mask = (hairline_el(az) - el) * 0.0018        # degrees -> about metres at the skull's surface
-    taper = sdf.smoothstep(0.0, 16.0, el - hairline_el(az))   # thin at the hairline, full above it
-    if HAIR_STYLE == "swept":                     # a big brushed-up front, shorter at the sides
-        front_top = sdf.smoothstep(1.74, 1.82, P[:, 2]) * sdf.smoothstep(0.05, -0.06, P[:, 1])
-        thick = 0.005 + (0.009 + 0.013 * front_top) * taper
-    else:                                         # a full head of curls
-        thick = 0.006 + 0.015 * taper
-    return smax(h - thick, mask, 0.003)
+    q = P - vec(SKULL)
+    side = np.sign(q[:, 0])
+    taper = sdf.smoothstep(0.0, 22.0, el - hairline_el(az))
+    if HAIR_STYLE == "swept":
+        # swept up off the forehead into a big quiff, then straight back;
+        # the locks run front to back over the top and along the sides
+        phi = np.degrees(np.arctan2(q[:, 0], q[:, 2] + 0.02))
+        lock = lock_profile(phi, 17.0)
+        front_top = sdf.smoothstep(1.73, 1.80, P[:, 2]) * sdf.smoothstep(0.06, -0.07, P[:, 1])
+        thick = 0.011 + 0.011 * taper + 0.024 * front_top
+        depth = 0.0045 * (0.4 + 0.6 * taper)
+        edge = hairline_el(az) - 2.5 * lock * sdf.smoothstep(40.0, 90.0, az)
+    else:
+        # a full rounded mop: locks fall from the crown, sweeping a little
+        # sideways, with scalloped tips at the hairline
+        phi = side * az + 0.35 * el
+        lock = lock_profile(phi, 24.0)
+        crown = sdf.smoothstep(25.0, 75.0, el)
+        thick = 0.013 + 0.011 * taper + 0.007 * crown
+        depth = 0.0055 * sdf.smoothstep(78.0, 55.0, el)
+        edge = hairline_el(az) - 4.0 * lock * sdf.smoothstep(25.0, 60.0, az)
+    thick = thick - depth * (1.0 - lock)
+    mask = (edge - el) * 0.0018
+    return smax(h - thick, mask, 0.005)
 
 
 def hair_taper(p):
@@ -366,13 +390,20 @@ def buttons_sdf(P):
     return d
 
 
-def teeth_sdf(P, zc, rx, ry, front):
-    """A curved row of teeth: part of an elliptic band behind the lips."""
+def teeth_sdf(P, zc, rx, ry, front, hh=0.005, tooth=0.0085):
+    """A curved row of teeth: part of an elliptic band behind the lips, with
+    soft notches between the teeth (a gap on the centre line)."""
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     cy = front + ry
     e = np.sqrt((x / rx) ** 2 + ((y - cy) / ry) ** 2)
     band = np.abs(e - 1) * min(rx, ry) - 0.0022
-    return np.maximum.reduce([band, np.abs(z - zc) - 0.005, y - (cy - ry * 0.3)]) - 0.0008
+    d = np.maximum.reduce([band, np.abs(z - zc) - hh, y - (cy - ry * 0.3)]) - 0.0008
+    notch = np.maximum(np.cos(2 * np.pi * x / tooth), 0.0) ** 10
+    return d + 0.0007 * notch
+
+
+def tongue_sdf(P):
+    return ellipsoid(P, (0, -0.079, MOUTH_Z - 0.0105), (0.0165, 0.02, 0.0055))
 
 
 def vest_mask(P):
@@ -826,7 +857,7 @@ def build_model(coll, fine=1.0):
     skin = clay("skin", S["skin"], rough=0.5, sss=0.12)
     lips = clay("lips", S["lips"], rough=0.45, sss=0.12)
     mouth = clay("mouth", "#5A2026", rough=0.6, sss=0.0, finger=0.02)
-    hair_m = clay("hair", S["hair"], rough=0.55, sss=0.02, pattern="grooves", pattern_strength=0.25, bump_dist=0.0005)
+    hair_m = clay("hair", S["hair"], rough=0.38, sss=0.02, finger=0.08)
     beard_m = clay("beard", S["beard"], rough=0.6, sss=0.02, pattern="grooves", pattern_strength=0.35, scale=1.3,
                    bump_dist=0.0009)
     brow_m = clay("brows", S["brows"], rough=0.6, sss=0.02, pattern="grooves", pattern_strength=0.6, scale=1.6,
@@ -876,9 +907,8 @@ def build_model(coll, fine=1.0):
     obs["head"] = to_object("head", v, q, coll, (skin, lips, mouth), idx, head=True)
 
     # hair cap and coils, beard, brows
-    v, q = sdf.mesh_sdf(hair_cap_sdf, (-0.13, -0.14, 1.6), (0.13, 0.15, 1.9), st(0.003))
-    obs["hair_cap"] = to_object("hair_cap", v, q, coll, (hair_m,), head=True)
-    obs["hair_coils"] = build_hair_strands(coll, hair_m)
+    v, q = sdf.mesh_sdf(hair_cap_sdf, (-0.15, -0.16, 1.58), (0.15, 0.17, 1.96), st(0.0025))
+    obs["hair_cap"] = to_object("hair_cap", v, q, coll, (hair_m,), smooth_iters=3, head=True)
     if S["beard_on"]:
         v, q = sdf.mesh_sdf(beard_sdf, (-0.11, -0.13, 1.55), (0.11, 0.06, 1.72), st(0.0022))
         obs["beard"] = to_object("beard", v, q, coll, (beard_m,), head=True)
@@ -895,11 +925,15 @@ def build_model(coll, fine=1.0):
         obs[f"lid_upper.{s}"], obs[f"lid_lower.{s}"] = lids[s]
 
     # teeth: curved rows, the upper on the head, the lower on the jaw
-    for nm, zc, rx, ry, front in (("teeth_upper", MOUTH_Z + 0.0062, 0.026, 0.03, -0.0915),
-                                  ("teeth_lower", MOUTH_Z - 0.0068, 0.023, 0.028, -0.0895)):
-        v, q = sdf.mesh_sdf(lambda P, a=(zc, rx, ry, front): teeth_sdf(P, *a), (-0.034, -0.1, zc - 0.009),
-                            (0.034, -0.05, zc + 0.009), 0.0008)
+    # the upper row is tall, so a grin shows a full row of teeth
+    for nm, zc, hh, rx, ry, front in (("teeth_upper", MOUTH_Z + 0.0045, 0.0068, 0.026, 0.03, -0.0925),
+                                      ("teeth_lower", MOUTH_Z - 0.0068, 0.0045, 0.023, 0.028, -0.0895)):
+        v, q = sdf.mesh_sdf(lambda P, a=(zc, rx, ry, front, hh): teeth_sdf(P, *a), (-0.034, -0.1, zc - 0.011),
+                            (0.034, -0.05, zc + 0.011), 0.0008)
         obs[nm] = to_object(nm, v, q, coll, (teeth_m,), smooth_iters=1, head=True)
+    v, q = sdf.mesh_sdf(tongue_sdf, (-0.022, -0.105, MOUTH_Z - 0.02), (0.022, -0.055, MOUTH_Z), 0.001)
+    obs["tongue"] = to_object("tongue", v, q, coll, (clay("tongue", "#B85F5C", rough=0.35, sss=0.15, finger=0.04),),
+                              smooth_iters=1, head=True)
 
     if S["glasses_on"]:
         frame = clay("glasses", S["glasses"], rough=0.42, sss=0.0, finger=0.03)

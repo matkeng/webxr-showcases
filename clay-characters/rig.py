@@ -196,7 +196,7 @@ def skin(rig, obs):
             w = head_group_weights(V)
         elif name in ("hair_cap", "hair_coils", "teeth_upper", "glasses"):
             w = {"head": 1.0}
-        elif name == "teeth_lower":
+        elif name in ("teeth_lower", "tongue"):
             w = {"jaw": 1.0}
         elif base == "eye":
             # bone-parented, not skinned: the iris shader reads the eye's own
@@ -267,7 +267,7 @@ def face_offsets(Vh):
     upper = falloff(Vh, (0, -0.1, M.MOUTH_Z + 0.004), 0.024) * (z >= M.MOUTH_Z) * front
     lower = falloff(Vh, (0, -0.1, M.MOUTH_Z - 0.006), 0.026) * (z < M.MOUTH_Z) * front
     beam += upper[:, None] * np.array([0.0, -0.0005, 0.0045])
-    beam += lower[:, None] * np.array([0.0, 0.0015, -0.0075])
+    beam += lower[:, None] * np.array([0.0, 0.0015, -0.006])
     out["beam"] = beam
     nose = falloff(Vh, (0, -0.105, 1.645), 0.028)
     out["sneer"] = nose[:, None] * np.array([0.0, 0.0005, 0.0045])

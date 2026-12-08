@@ -34,7 +34,9 @@ def sym(**bones):
         for s, k in (("L", 1), ("R", -1)):
             e = {}
             if rot is not None:
-                e["rot"] = tuple(a * (f if k < 0 else 1) for a, f in zip(rot, LR_FLIP))
+                # eyes turn together (a mirrored turn would make them diverge)
+                flip = (1, 1, 1) if name == "eye" else LR_FLIP
+                e["rot"] = tuple(a * (f if k < 0 else 1) for a, f in zip(rot, flip))
             if loc is not None:
                 e["loc"] = (loc[0] * k, loc[1], loc[2])
             out[f"{name}.{s}"] = e
