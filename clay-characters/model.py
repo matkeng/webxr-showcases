@@ -239,7 +239,9 @@ def head_parts(P, slit=True):
     h = smin(h, capsule(P, (0, 0.012, 1.588), (0, 0.008, 1.665), 0.054), 0.02)
     # eye sockets
     for s in (1, -1):
-        h = ssub(h, sphere(P, (EYE[0] * s, EYE[1] - 0.001, EYE[2]), EYE_R + 0.0028), 0.005)
+        # a hair smaller than the eyeball: the skin closes snugly onto the
+        # eye all round, no crevice
+        h = ssub(h, sphere(P, (EYE[0] * s, EYE[1], EYE[2]), EYE_R - 0.0008), 0.0025)
     if slit:
         h = ssub(h, ellipsoid(P, (0, -0.1, MOUTH_Z), (0.0225, 0.022, 0.0012)), 0.0015)
         h = np.maximum(h, -mouth_hollow(P))
@@ -819,9 +821,65 @@ def sphere_cap(name, coll, center, radius, theta_max, axis, mat, rings=14, segs=
     return ob
 
 
+def build_lashes(name, coll, side, mat):
+    """A dark lash line along the upper lid's edge and a few curled lashes
+    flicking up and out at the outer corner (in the eye's own frame)."""
+    R = (EYE_R + 0.003) * HEAD_SCALE
+    th = math.radians(60)
+
+    def rim(ph_deg, lift=0.0):
+        ph = math.radians(ph_deg)
+        d = Vector((math.sin(th) * math.cos(ph) * side, math.sin(th) * math.sin(ph), math.cos(th)))
+        return d * (R + lift), d
+
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth = 1.0
+    cu.bevel_resolution = 2
+    cu.resolution_u = 6
+    cu.use_fill_caps = True
+
+    def spline(pts, radii):
+        sp = cu.splines.new("NURBS")
+        sp.points.add(len(pts) - 1)
+        for i, (p, r) in enumerate(zip(pts, radii)):
+            sp.points[i].co = (*p, 1.0)
+            sp.points[i].radius = r
+        sp.order_u = min(4, len(pts))
+        sp.use_endpoint_u = True
+
+    # the lash line: thickest at the outer corner, fading toward the nose
+    angs = [-150 + 12 * i for i in range(13)]                # inner corner -> outer corner
+    spline([rim(a, 0.0006)[0] for a in angs],
+           [0.0008 + 0.0009 * (i / 12) ** 1.5 for i in range(13)])
+    # curled lashes at the outer corner
+    up = Vector((0, 0, 1))
+    for a, ln in ((-52, 0.0075), (-33, 0.009), (-15, 0.0095)):
+        p0, n = rim(a, 0.0006)
+        out = Vector((side, 0, 0))
+        pts = [p0,
+               p0 + n * 0.0035 + up * 0.0012 + out * 0.0008,
+               p0 + n * (ln * 0.75) + up * (ln * 0.35) + out * (ln * 0.3),
+               p0 + n * (ln * 0.75) + up * (ln * 0.9) + out * (ln * 0.6)]
+        spline(pts, (0.0013, 0.001, 0.0006, 0.00025))
+    ob = bpy.data.objects.new(name, cu)
+    coll.objects.link(ob)
+    cu.materials.append(mat)
+    dg = bpy.context.evaluated_depsgraph_get()
+    mesh = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    bpy.data.objects.remove(ob)
+    bpy.data.curves.remove(cu)
+    mesh.name = name
+    mesh.shade_smooth()
+    out_ob = bpy.data.objects.new(name, mesh)
+    coll.objects.link(out_ob)
+    return out_ob
+
+
 def build_eyes(coll, skin_mat):
     eye_m = eye_material(SPEC["iris"])
     lid_mat = clay("eyelid", SPEC["lid"], rough=0.45, sss=0.12)
+    lash_m = clay("lashes", "#231B17", rough=0.5, sss=0.0, finger=0.02)
     eyes, lids = {}, {}
     for s, side in (("L", 1), ("R", -1)):
         c = headpt(mirror(EYE, side))
@@ -841,13 +899,15 @@ def build_eyes(coll, skin_mat):
         ob.rotation_euler = (0, 0, -side * math.radians(EYE_TOE))
         eyes[s] = ob
         # upper lid: a cap around "up", tipped forward so its edge rests on the iris
-        up = sphere_cap(f"lid_upper.{s}", coll, (0, 0, 0), (EYE_R + 0.0045) * HEAD_SCALE, 60, (0, 0, 1), lid_mat)
+        up = sphere_cap(f"lid_upper.{s}", coll, (0, 0, 0), (EYE_R + 0.003) * HEAD_SCALE, 60, (0, 0, 1), lid_mat)
         up.location = c
         up.rotation_euler = (math.radians(LID_REST), 0, 0)
-        low = sphere_cap(f"lid_lower.{s}", coll, (0, 0, 0), (EYE_R + 0.0034) * HEAD_SCALE, 44, (0, -0.25, -1),
+        low = sphere_cap(f"lid_lower.{s}", coll, (0, 0, 0), (EYE_R + 0.0024) * HEAD_SCALE, 44, (0, -0.25, -1),
                          lid_mat)
         low.location = c
-        lids[s] = (up, low)
+        lash = build_lashes(f"lash.{s}", coll, side, lash_m)
+        lash.location = c
+        lids[s] = (up, low, lash)
     return eyes, lids
 
 
@@ -926,7 +986,7 @@ def build_model(coll, fine=1.0):
     eyes, lids = build_eyes(coll, skin)
     for s in SIDES:
         obs[f"eye.{s}"] = eyes[s]
-        obs[f"lid_upper.{s}"], obs[f"lid_lower.{s}"] = lids[s]
+        obs[f"lid_upper.{s}"], obs[f"lid_lower.{s}"], obs[f"lash.{s}"] = lids[s]
 
     # teeth: curved rows, the upper on the head, the lower on the jaw
     # the upper row is tall, so a grin shows a full row of teeth
