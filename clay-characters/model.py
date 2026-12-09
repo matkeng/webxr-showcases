@@ -31,9 +31,9 @@ CHARACTERS = {
                   trousers="#4B4239", belt="#3A2A20", shoes="#4A2E1E", buttons="#E8D8B6"),
         beard_on=False,          # True gives him a short clay beard and moustache
         vest_on=True, tie_on=True, glasses_on=False, buttons_on=False,
-        eye=(0.041, -0.0675, 1.708), eye_r=0.0254, brow=(0.041, -0.095, 1.755),
-        brow_pts=((0.014, -0.0945, 1.7495), (0.032, -0.0965, 1.7565), (0.053, -0.0895, 1.757),
-                  (0.068, -0.0785, 1.7505)), brow_r=(0.0052, 0.0058, 0.0049, 0.0032),
+        eye=(0.033, -0.0805, 1.707), eye_r=0.0142, brow=(0.036, -0.095, 1.741),
+        brow_pts=((0.012, -0.0945, 1.7375), (0.029, -0.0965, 1.7445), (0.048, -0.0905, 1.745),
+                  (0.063, -0.0795, 1.7385)), brow_r=(0.0052, 0.0058, 0.0049, 0.0032),
         face=dict(face_r=(0.073, 0.077, 0.078), jaw=(0.046, 1.635, 0.024),
                   cheek=((0.045, -0.06, 1.684), (0.018, 0.013, 0.013)), chin=(0.028, 0.022, 0.021),
                   nose_r=0.0135, ear=(0.011, 0.021, 0.031)),
@@ -49,9 +49,9 @@ CHARACTERS = {
                   trousers="#3B3E46", belt="#1F1F22", shoes="#2E2620", buttons="#DCE3EA", glasses="#141416"),
         beard_on=False,
         vest_on=False, tie_on=False, glasses_on=True, buttons_on=True,
-        eye=(0.040, -0.0685, 1.7075), eye_r=0.0238, brow=(0.040, -0.094, 1.752),
-        brow_pts=((0.015, -0.0935, 1.7465), (0.032, -0.0955, 1.7525), (0.052, -0.0895, 1.7535),
-                  (0.067, -0.0795, 1.7485)), brow_r=(0.0042, 0.0045, 0.0039, 0.0026),
+        eye=(0.033, -0.0805, 1.7065), eye_r=0.0142, brow=(0.035, -0.094, 1.740),
+        brow_pts=((0.013, -0.0935, 1.7345), (0.029, -0.0955, 1.7405), (0.048, -0.0905, 1.7415),
+                  (0.062, -0.0805, 1.7365)), brow_r=(0.0042, 0.0045, 0.0039, 0.0026),
         face=dict(face_r=(0.078, 0.078, 0.079), jaw=(0.05, 1.635, 0.025),
                   cheek=((0.047, -0.064, 1.672), (0.022, 0.017, 0.017)), chin=(0.032, 0.023, 0.021),
                   nose_r=0.0152, ear=(0.0135, 0.024, 0.035)),
@@ -263,7 +263,10 @@ def mouth_hollow(P):
 # --- hair regions (angles around the skull centre) ---------------------------
 # HAIRLINE (set per character): (azimuth from the front, lowest elevation
 # with hair), degrees.
-EYE_TOE = 7.0      # degrees each eye turns in at rest
+LID_GAP = 0.0007      # lids hug the eyeball, so only their edges show
+UP_LID_DEG = 66      # upper lid reaches down over the top of the iris
+LOW_LID_DEG = 47     # lower lid rises to just touch the iris
+EYE_TOE = 3.0      # degrees each eye turns in at rest
 SKULL = Vector((0, 0.014, 1.712))
 
 
@@ -353,24 +356,28 @@ def rounded_rect(u, v, hu, hv, r):
     return np.hypot(np.maximum(qu, 0), np.maximum(qv, 0)) + np.minimum(np.maximum(qu, qv), 0) - r
 
 
+GLASS_HU, GLASS_HV = 0.0265, 0.018   # half width / height of each lens
+
+
 def glasses_sdf(P):
     """Black rectangular frames (head space): two rims, a bridge on the
     nose and arms back to the ears. The front wraps a little round the face."""
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     ex, ey, ez = EYE
-    plane = ey - EYE_R - 0.0145 + (x / 0.07) ** 2 * 0.012
+    fy = -0.0945                       # the eyes' front surface
+    plane = fy - 0.0145 + (x / 0.07) ** 2 * 0.012
     d = None
     for s in (1, -1):
-        rim = np.abs(rounded_rect(x - (ex + 0.002) * s, z - (ez - 0.001), EYE_R * 1.3, EYE_R * 0.95,
+        rim = np.abs(rounded_rect(x - (ex + 0.004) * s, z - (ez - 0.002), GLASS_HU, GLASS_HV,
                                   0.007)) - 0.0031
         d = rim if d is None else np.minimum(d, rim)
     d = np.maximum(d, np.abs(y - plane) - 0.0026)
-    bx = ex + 0.002 - EYE_R * 1.3
-    bridge = capsule(P, (-bx, ey - EYE_R - 0.0142, ez + 0.004), (bx, ey - EYE_R - 0.0142, ez + 0.004), 0.0027)
+    bx = ex + 0.004 - GLASS_HU
+    bridge = capsule(P, (-bx, fy - 0.0142, ez + 0.004), (bx, fy - 0.0142, ez + 0.004), 0.0027)
     d = np.minimum(d, bridge)
     for s in (1, -1):
-        hx = ex + 0.002 + EYE_R * 1.3 + 0.002
-        hinge = (hx * s, ey - EYE_R - 0.0145 + (hx / 0.07) ** 2 * 0.012, ez + 0.006)
+        hx = ex + 0.004 + GLASS_HU + 0.002
+        hinge = (hx * s, fy - 0.0145 + (hx / 0.07) ** 2 * 0.012, ez + 0.006)
         arm_ = capsule(P, hinge, ((FACE["face_r"][0] + 0.013) * s, 0.012, ez - 0.002), 0.0019)
         d = np.minimum(d, arm_)
     return d
@@ -571,35 +578,77 @@ def clay(name, hex_, rough=0.55, sss=0.08, finger=0.12, pattern=None, pattern_st
 
 
 def eye_material(iris_hex):
+    """A human eye: warm white sclera going faintly pink toward the corners,
+    a dark limbal ring, a streaked iris with a warm ring round the pupil,
+    and a glossy wet coat. Reads the eye's own object space (front is -Y)."""
     m = bpy.data.materials.new("clay_eye")
     m.use_nodes = True
     nt = m.node_tree
     N, L = nt.nodes, nt.links
     bsdf = N["Principled BSDF"]
-    bsdf.inputs["Roughness"].default_value = 0.12
+    bsdf.inputs["Roughness"].default_value = 0.2
     bsdf.inputs["Coat Weight"].default_value = 1.0
-    bsdf.inputs["Coat Roughness"].default_value = 0.03
+    bsdf.inputs["Coat Roughness"].default_value = 0.02
+    bsdf.inputs["Subsurface Weight"].default_value = 0.05
     tc = N.new("ShaderNodeTexCoord")
-    sep = N.new("ShaderNodeSeparateXYZ")
     nrm = N.new("ShaderNodeVectorMath")
     nrm.operation = "NORMALIZE"
     L.new(tc.outputs["Object"], nrm.inputs[0])
+    sep = N.new("ShaderNodeSeparateXYZ")
     L.new(nrm.outputs[0], sep.inputs[0])
-    neg = N.new("ShaderNodeMath")
-    neg.operation = "MULTIPLY"
-    neg.inputs[1].default_value = -1.0
-    L.new(sep.outputs["Y"], neg.inputs[0])          # 1 straight ahead (-Y)
-    ramp = N.new("ShaderNodeValToRGB")
-    el = ramp.color_ramp.elements
-    el[0].position, el[0].color = 0.765, hex_rgba("#F4F1EA")
-    el[1].position, el[1].color = 0.78, hex_rgba("#1F4E7A")
+    fwd = N.new("ShaderNodeMath")
+    fwd.operation = "MULTIPLY"
+    fwd.inputs[1].default_value = -1.0
+    L.new(sep.outputs["Y"], fwd.inputs[0])            # 1 straight ahead, cos of the angle off the axis
+
+    def ramp(stops, fac):
+        r = N.new("ShaderNodeValToRGB")
+        el = r.color_ramp.elements
+        el[0].position, el[0].color = stops[0][0], hex_rgba(stops[0][1])
+        el[1].position, el[1].color = stops[-1][0], hex_rgba(stops[-1][1])
+        for pos, c in stops[1:-1]:
+            e = el.new(pos)
+            e.color = hex_rgba(c)
+        L.new(fac, r.inputs["Fac"])
+        return r.outputs["Color"]
+
     iris = hex_rgba(iris_hex)
-    for pos, c in ((0.82, iris), (0.895, tuple(min(1, v * 1.6) for v in iris[:3]) + (1,)),
-                   (0.936, hex_rgba("#2A5C8A")), (0.942, (0.01, 0.01, 0.012, 1)), (1.0, (0.0, 0.0, 0.0, 1))):
-        e = el.new(pos)
-        e.color = c
-    L.new(neg.outputs[0], ramp.inputs["Fac"])
-    L.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+    dark = "#%02X%02X%02X" % tuple(int(v ** (1 / 2.2) * 255 * 0.45) for v in iris[:3])
+    base = ramp([(0.0, "#E3B9AE"), (0.55, "#EADCD2"), (0.80, "#F1ECE6"), (0.858, "#EFEAE3"), (0.866, dark),
+                 (0.874, iris_hex), (0.945, iris_hex), (0.962, "#9C8448"), (0.975, "#5A4524"),
+                 (0.9775, "#050505"), (1.0, "#000000")], fwd.outputs[0])
+    # radial streaks: noise along the angle round the eye's axis
+    ang = N.new("ShaderNodeMath")
+    ang.operation = "ARCTAN2"
+    L.new(sep.outputs["X"], ang.inputs[0])
+    L.new(sep.outputs["Z"], ang.inputs[1])
+    comb = N.new("ShaderNodeCombineXYZ")
+    sc_ang = N.new("ShaderNodeMath")
+    sc_ang.operation = "MULTIPLY"
+    sc_ang.inputs[1].default_value = 14.0
+    L.new(ang.outputs[0], sc_ang.inputs[0])
+    sc_rad = N.new("ShaderNodeMath")
+    sc_rad.operation = "MULTIPLY"
+    sc_rad.inputs[1].default_value = 6.0
+    L.new(fwd.outputs[0], sc_rad.inputs[0])
+    L.new(sc_ang.outputs[0], comb.inputs["X"])
+    L.new(sc_rad.outputs[0], comb.inputs["Y"])
+    noise = N.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 2.2
+    noise.inputs["Detail"].default_value = 4.0
+    L.new(comb.outputs[0], noise.inputs["Vector"])
+    streak = ramp([(0.3, "#6A6A6A"), (0.7, "#FFFFFF")], noise.outputs["Fac"])
+    mask = N.new("ShaderNodeMapRange")                # 1 inside the iris only
+    mask.inputs["From Min"].default_value = 0.866
+    mask.inputs["From Max"].default_value = 0.872
+    L.new(fwd.outputs[0], mask.inputs["Value"])
+    mix = N.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.blend_type = "MULTIPLY"
+    L.new(mask.outputs[0], mix.inputs["Factor"])
+    L.new(base, mix.inputs["A"])
+    L.new(streak, mix.inputs["B"])
+    L.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
     return m
 
 
@@ -821,22 +870,24 @@ def sphere_cap(name, coll, center, radius, theta_max, axis, mat, rings=14, segs=
     return ob
 
 
-def build_lashes(name, coll, side, mat):
-    """A dark lash line along the upper lid's edge and a few curled lashes
-    flicking up and out at the outer corner (in the eye's own frame)."""
-    R = (EYE_R + 0.003) * HEAD_SCALE
-    th = math.radians(60)
+def build_lashes(name, coll, side, mat, lower=False):
+    """Fine lashes along a lid's edge, longest toward the outer corner,
+    curving away from the eye (in the eye's own frame)."""
+    if lower:
+        R_, th, axis = (EYE_R + LID_GAP * 0.8) * HEAD_SCALE, math.radians(LOW_LID_DEG), Vector((0, -0.25, -1)).normalized()
+    else:
+        R_, th, axis = (EYE_R + LID_GAP) * HEAD_SCALE, math.radians(UP_LID_DEG), Vector((0, 0, 1))
+    rot = axis.to_track_quat("Z", "Y").to_matrix()
 
-    def rim(ph_deg, lift=0.0):
-        ph = math.radians(ph_deg)
-        d = Vector((math.sin(th) * math.cos(ph) * side, math.sin(th) * math.sin(ph), math.cos(th)))
-        return d * (R + lift), d
+    def rim(ph):
+        d = rot @ Vector((math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph), math.cos(th)))
+        return d * R_, d
 
     cu = bpy.data.curves.new(name, "CURVE")
     cu.dimensions = "3D"
     cu.bevel_depth = 1.0
-    cu.bevel_resolution = 2
-    cu.resolution_u = 6
+    cu.bevel_resolution = 1
+    cu.resolution_u = 4
     cu.use_fill_caps = True
 
     def spline(pts, radii):
@@ -848,20 +899,30 @@ def build_lashes(name, coll, side, mat):
         sp.order_u = min(4, len(pts))
         sp.use_endpoint_u = True
 
-    # the lash line: thickest at the outer corner, fading toward the nose
-    angs = [-150 + 12 * i for i in range(13)]                # inner corner -> outer corner
-    spline([rim(a, 0.0006)[0] for a in angs],
-           [0.0008 + 0.0009 * (i / 12) ** 1.5 for i in range(13)])
-    # curled lashes at the outer corner
-    up = Vector((0, 0, 1))
-    for a, ln in ((-52, 0.0075), (-33, 0.009), (-15, 0.0095)):
-        p0, n = rim(a, 0.0006)
-        out = Vector((side, 0, 0))
-        pts = [p0,
-               p0 + n * 0.0035 + up * 0.0012 + out * 0.0008,
-               p0 + n * (ln * 0.75) + up * (ln * 0.35) + out * (ln * 0.3),
-               p0 + n * (ln * 0.75) + up * (ln * 0.9) + out * (ln * 0.6)]
-        spline(pts, (0.0013, 0.001, 0.0006, 0.00025))
+    # the edge points that face forward: find the arc of the rim in front
+    import random
+    rnd = random.Random(11 + (5 if lower else 0) + (side > 0))
+    cands = [(i / 400.0) * 2 * math.pi for i in range(400)]
+    front = [ph for ph in cands if rim(ph)[1].y < -0.55]
+    front.sort(key=lambda ph: rim(ph)[1].x * side)          # inner corner -> outer corner
+    lo, hi = front[0], front[-1]
+    xs = [rim(ph)[1].x * side for ph in front]
+    away = Vector((0, 0, -1)) if lower else Vector((0, 0, 1))
+    count = 16 if lower else 34
+    line = []
+    for k in range(count):
+        t = (k + 0.5) / count
+        ph = front[min(len(front) - 1, int(t * len(front)))]
+        p0, n = rim(ph)
+        line.append(p0)
+        ln = (0.0035 + 0.0025 * t) * (0.55 if lower else 1.0) * rnd.uniform(0.85, 1.15)
+        out = Vector((side * (0.25 + 0.6 * t), 0, 0))
+        tip_dir = (n * 0.55 + away * 0.75 + out * 0.4).normalized()
+        pts = [p0, p0 + n * ln * 0.45 + away * ln * 0.12, p0 + tip_dir * ln]
+        r0 = 0.00028 if lower else 0.00034
+        spline(pts, (r0, r0 * 0.7, r0 * 0.15))
+    if not lower:                                           # a fine dark line along the lid edge
+        spline(line, [0.00045] * len(line))
     ob = bpy.data.objects.new(name, cu)
     coll.objects.link(ob)
     cu.materials.append(mat)
@@ -879,7 +940,8 @@ def build_lashes(name, coll, side, mat):
 def build_eyes(coll, skin_mat):
     eye_m = eye_material(SPEC["iris"])
     lid_mat = clay("eyelid", SPEC["lid"], rough=0.45, sss=0.12)
-    lash_m = clay("lashes", "#231B17", rough=0.5, sss=0.0, finger=0.02)
+    lash_m = clay("lashes", "#1E1714", rough=0.5, sss=0.0, finger=0.02)
+    car_m = clay("caruncle", "#D88A86", rough=0.25, sss=0.2, finger=0.02)
     eyes, lids = {}, {}
     for s, side in (("L", 1), ("R", -1)):
         c = headpt(mirror(EYE, side))
@@ -899,15 +961,29 @@ def build_eyes(coll, skin_mat):
         ob.rotation_euler = (0, 0, -side * math.radians(EYE_TOE))
         eyes[s] = ob
         # upper lid: a cap around "up", tipped forward so its edge rests on the iris
-        up = sphere_cap(f"lid_upper.{s}", coll, (0, 0, 0), (EYE_R + 0.003) * HEAD_SCALE, 60, (0, 0, 1), lid_mat)
+        up = sphere_cap(f"lid_upper.{s}", coll, (0, 0, 0), (EYE_R + LID_GAP) * HEAD_SCALE, UP_LID_DEG, (0, 0, 1), lid_mat)
         up.location = c
         up.rotation_euler = (math.radians(LID_REST), 0, 0)
-        low = sphere_cap(f"lid_lower.{s}", coll, (0, 0, 0), (EYE_R + 0.0024) * HEAD_SCALE, 44, (0, -0.25, -1),
+        low = sphere_cap(f"lid_lower.{s}", coll, (0, 0, 0), (EYE_R + LID_GAP * 0.8) * HEAD_SCALE, LOW_LID_DEG, (0, -0.25, -1),
                          lid_mat)
         low.location = c
         lash = build_lashes(f"lash.{s}", coll, side, lash_m)
         lash.location = c
-        lids[s] = (up, low, lash)
+        lash_low = build_lashes(f"lashlow.{s}", coll, side, lash_m, lower=True)
+        lash_low.location = c
+        # the pink inner corner (caruncle)
+        bm = bmesh.new()
+        bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.0021 * HEAD_SCALE)
+        cme = bpy.data.meshes.new(f"caruncle.{s}")
+        bm.to_mesh(cme)
+        bm.free()
+        cme.materials.append(car_m)
+        cme.shade_smooth()
+        car = bpy.data.objects.new(f"caruncle.{s}", cme)
+        coll.objects.link(car)
+        car.location = c + Vector((-side * 0.86, -0.5, -0.06)).normalized() * EYE_R * HEAD_SCALE * 0.97
+        car.scale = (0.8, 1.0, 1.25)
+        lids[s] = (up, low, lash, lash_low, car)
     return eyes, lids
 
 
@@ -986,7 +1062,8 @@ def build_model(coll, fine=1.0):
     eyes, lids = build_eyes(coll, skin)
     for s in SIDES:
         obs[f"eye.{s}"] = eyes[s]
-        obs[f"lid_upper.{s}"], obs[f"lid_lower.{s}"], obs[f"lash.{s}"] = lids[s]
+        (obs[f"lid_upper.{s}"], obs[f"lid_lower.{s}"], obs[f"lash.{s}"], obs[f"lashlow.{s}"],
+         obs[f"caruncle.{s}"]) = lids[s]
 
     # teeth: curved rows, the upper on the head, the lower on the jaw
     # the upper row is tall, so a grin shows a full row of teeth

@@ -210,7 +210,7 @@ def skin(rig, obs):
             w = {f"{base}.{s}": 1.0}
         elif base in ("lid_upper", "lash"):
             w = {f"lid.{s}": 1.0}
-        elif base == "lid_lower":
+        elif base in ("lid_lower", "lashlow", "caruncle"):
             w = {"head": 1.0}
         else:
             raise KeyError(name)
