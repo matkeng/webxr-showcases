@@ -957,7 +957,7 @@ def build_eyes(coll, skin_mat):
         me = bpy.data.meshes.new(f"eye.{s}")
         import bmesh
         bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=40, v_segments=24, radius=EYE_R * HEAD_SCALE)
+        bmesh.ops.create_uvsphere(bm, u_segments=128, v_segments=96, radius=EYE_R * HEAD_SCALE)   # fine, so the iris rings stay round
         bm.to_mesh(me)
         bm.free()
         me.materials.append(eye_m)
