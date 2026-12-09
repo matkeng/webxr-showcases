@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import bpy  # noqa: E402
-from mathutils import Vector  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
 
 import animate as A  # noqa: E402
 import model as M  # noqa: E402
@@ -171,6 +171,13 @@ def orbit(cam, azimuth, elevation, distance, target, lens):
     cam.data.lens = lens
 
 
+def spin_studio(turns):
+    """Turn the backdrop and its lights about the vertical axis, so a back view faces the wall."""
+    rot = Matrix.Rotation(math.pi * turns, 4, "Z")
+    for ob in bpy.data.collections["studio"].objects:
+        ob.matrix_world = rot @ ob.matrix_world
+
+
 def posed(sc, rig, p=None, action=None, frame=1):
     rig.animation_data.action = None
     A.rest(rig)
@@ -195,11 +202,15 @@ def render_stills(sc, rig, cam, quick):
     head_t = M.headpt((0, -0.01, 1.70))
     # turnaround in the rest A-pose and in the relaxed pose
     for az in (0, 35, 90, 180):
+        if az == 180:
+            spin_studio(1)
         posed(sc, rig)
         orbit(cam, az, 4, 4.6, (0, 0, 0.94), 50)
         shoot(sc, f"turnaround_rest_{az:03d}")
         posed(sc, rig, A.RELAXED)
         shoot(sc, f"turnaround_relaxed_{az:03d}")
+        if az == 180:
+            spin_studio(-1)
     # faces
     set_render(sc, sm, (520, 620) if quick else (760, 900))
     for name in ("neutral", "happy", "laugh", "surprised", "sad", "angry", "worried", "scared", "sleepy",
