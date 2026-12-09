@@ -46,6 +46,7 @@ def look(ob, target):
 def area(coll, name, loc, target, energy, size, color):
     light = bpy.data.lights.new(name, "AREA")
     light.energy, light.size, light.color = energy, size, color
+    light.shape = "DISK"            # round softboxes: round catchlights in the eyes
     ob = bpy.data.objects.new(name, light)
     coll.objects.link(ob)
     ob.location = loc
@@ -80,8 +81,9 @@ def studio(sc):
     mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = M.hex_rgba("#B9AFA3")
     mat.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.9
     mesh.materials.append(mat)
-    area(coll, "key", (1.6, -2.4, 2.8), (0, 0, 1.3), 520, 1.6, (1.0, 0.9, 0.78))
-    area(coll, "fill", (-2.6, -1.8, 1.7), (0, 0, 1.2), 160, 2.5, (0.82, 0.88, 1.0))
+    area(coll, "key", (1.6, -2.3, 3.5), (0, 0, 1.3), 600, 1.6, (1.0, 0.9, 0.78))
+    fill = area(coll, "fill", (-2.6, -1.8, 1.2), (0, 0, 1.2), 160, 2.5, (0.82, 0.88, 1.0))
+    fill.visible_glossy = False           # soft light only: no second glint in the eyes
     area(coll, "rim", (-0.8, 2.2, 2.6), (0, 0, 1.5), 300, 1.2, (1.0, 0.92, 0.85))
     w = bpy.data.worlds.new("world")
     sc.world = w
@@ -227,11 +229,12 @@ def render_portrait(sc, rig, cam, quick, studio_coll):
     set_render(sc, 32 if quick else 160, (720, 900) if quick else (1200, 1500))
     pset = portrait_set(sc)
     studio_coll.hide_render = True
-    key = area(pset, "p_key", (1.2, -1.6, 2.3), (0, 0, 1.68), 120, 1.0, (1.0, 0.88, 0.74))
-    fill = area(pset, "p_fill", (-1.4, -1.0, 1.7), (0, 0, 1.66), 30, 1.5, (0.8, 0.88, 1.0))
+    key = area(pset, "p_key", (1.0, -1.35, 2.75), (0, 0, 1.68), 135, 0.8, (1.0, 0.88, 0.74))
+    fill = area(pset, "p_fill", (-1.4, -1.0, 1.3), (0, 0, 1.66), 30, 1.5, (0.8, 0.88, 1.0))
     rim = area(pset, "p_rim", (-0.7, 0.9, 2.1), (0, 0, 1.7), 70, 0.6, (1.0, 0.85, 0.7))
     for l in (key, fill, rim):
         l.hide_render = False
+    fill.visible_glossy = False
     p = face_of(A.merge(A.EXPRESSIONS["happy"], {"face": {"smile": 0.35, "beam": 0.9}, "jaw": (3, 0, 0)},
                         A.sym(lid=(6, 0, 0)), {"head": (-2, -8, 3), "neck": (0, -4, 0), "chest": (0, -10, 0)},
                         A.sym(eye=(-2, 0, -6))))

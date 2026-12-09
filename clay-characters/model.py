@@ -48,13 +48,18 @@ CHARACTERS = {
                   brows="#62584F", iris="#3F7FC6", shirt="#4F7FC0", vest="#4F7FC0", tie="#4F7FC0",
                   trousers="#3B3E46", belt="#1F1F22", shoes="#2E2620", buttons="#DCE3EA", glasses="#141416"),
         beard_on=False,
-        vest_on=False, tie_on=False, glasses_on=True, buttons_on=True,
-        eye=(0.0375, -0.0845, 1.7065), eye_r=0.0142, brow=(0.035, -0.094, 1.740),
-        brow_pts=((0.013, -0.0935, 1.7345), (0.029, -0.0955, 1.7405), (0.048, -0.0905, 1.7415),
-                  (0.062, -0.0805, 1.7365)), brow_r=(0.0042, 0.0045, 0.0039, 0.0026),
-        face=dict(face_r=(0.078, 0.078, 0.079), jaw=(0.05, 1.635, 0.025),
-                  cheek=((0.047, -0.064, 1.672), (0.022, 0.017, 0.017)), chin=(0.032, 0.023, 0.021),
-                  nose_r=0.0152, ear=(0.0135, 0.024, 0.035)),
+        vest_on=False, tie_on=False, glasses_on=False, buttons_on=True,
+        eye=(0.0355, -0.0845, 1.7065), eye_r=0.0142, brow=(0.035, -0.096, 1.736),
+        brow_pts=((0.012, -0.0955, 1.7305), (0.028, -0.0975, 1.7355), (0.047, -0.0925, 1.7365),
+                  (0.061, -0.0825, 1.7325)), brow_r=(0.0042, 0.0045, 0.0039, 0.0026),
+        # a slim oval face, defined jaw, a long straight narrow nose,
+        # almond eyes under a slightly hooded lid
+        face=dict(face_r=(0.071, 0.077, 0.081), jaw=(0.044, 1.631, 0.022),
+                  cheek=((0.045, -0.058, 1.684), (0.016, 0.012, 0.012)), chin=(0.026, 0.022, 0.022),
+                  nose_r=0.0108, ear=(0.012, 0.022, 0.034),
+                  nose=dict(bridge_top=(-0.0915, 1.728), bridge_end=(-0.1195, 1.668), bridge_r=(0.0056, 0.0088),
+                            tip=(-0.1205, 1.6635), alae=(0.0102, -0.1055, 1.6595, 0.0076))),
+        up_lid=67, low_lid=49,
         hair_style="swept",
         hairline=[(0, 31), (28, 29), (52, 17), (68, -2), (80, -10), (90, 10), (104, 10), (120, -6), (150, -30),
                   (180, -34)],
@@ -71,7 +76,8 @@ def configure(cid):
                                       tie_on=c["tie_on"], glasses_on=c["glasses_on"],
                                       buttons_on=c["buttons_on"]),
              EYE=c["eye"], EYE_R=c["eye_r"], BROW=c["brow"], BROW_PTS=c["brow_pts"], BROW_RADII=c["brow_r"],
-             FACE=c["face"], HAIR_STYLE=c["hair_style"], HAIRLINE=c["hairline"])
+             FACE=c["face"], HAIR_STYLE=c["hair_style"], HAIRLINE=c["hairline"],
+             UP_LID_DEG=c.get("up_lid", 66), LOW_LID_DEG=c.get("low_lid", 47))
     _MATS.clear()
 
 
@@ -210,6 +216,10 @@ def hand_sdf(P, side):
     return h
 
 
+NOSE_DEFAULT = dict(bridge_top=(-0.0885, 1.716), bridge_end=(-0.111, 1.676), bridge_r=(0.0052, 0.0112),
+                    tip=(-0.1145, 1.672), alae=(0.0125, -0.1025, 1.667, 0.0092))
+
+
 def head_parts(P, slit=True):
     """The head, and the pieces carved out of it."""
     cranium = ellipsoid(P, (0, 0.014, 1.728), (0.087, 0.098, 0.097))
@@ -224,10 +234,13 @@ def head_parts(P, slit=True):
         h = smin(h, capsule(P, (0.02 * s, -0.079, 1.745), (0.05 * s, -0.072, 1.744), 0.007), 0.015)  # brow ridge
     h = smin(h, ellipsoid(P, (0, -0.074, 1.603), F["chin"]), 0.022)                         # chin
     # nose
-    nose = round_cone(P, (0, -0.0885, 1.716), (0, -0.111, 1.676), 0.0052, 0.0112)   # slim bridge between the eyes
-    nose = smin(nose, sphere(P, (0, -0.1145, 1.672), F["nose_r"]), 0.008)
+    N = dict(NOSE_DEFAULT, **F.get("nose", {}))
+    (by, bz), (ty, tz) = N["bridge_top"], N["bridge_end"]
+    nose = round_cone(P, (0, by, bz), (0, ty, tz), *N["bridge_r"])        # the bridge
+    nose = smin(nose, sphere(P, (0, *N["tip"]), F["nose_r"]), 0.008)        # the tip
+    ax, ay, az_, ar = N["alae"]
     for s in (1, -1):
-        nose = smin(nose, sphere(P, (0.0125 * s, -0.1025, 1.667), 0.0092), 0.006)
+        nose = smin(nose, sphere(P, (ax * s, ay, az_), ar), 0.006)          # the nostril wings
     h = smin(h, nose, 0.0055)
     h = smin(h, lips_sdf(P), 0.006)
     # ears
