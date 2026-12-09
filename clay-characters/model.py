@@ -31,7 +31,7 @@ CHARACTERS = {
                   trousers="#4B4239", belt="#3A2A20", shoes="#4A2E1E", buttons="#E8D8B6"),
         beard_on=False,          # True gives him a short clay beard and moustache
         vest_on=True, tie_on=True, glasses_on=False, buttons_on=False,
-        eye=(0.0345, -0.083, 1.707), eye_r=0.0142, brow=(0.036, -0.095, 1.741),
+        eye=(0.0375, -0.0845, 1.707), eye_r=0.0142, brow=(0.036, -0.095, 1.741),
         brow_pts=((0.012, -0.0945, 1.7375), (0.029, -0.0965, 1.7445), (0.048, -0.0905, 1.745),
                   (0.063, -0.0795, 1.7385)), brow_r=(0.0052, 0.0058, 0.0049, 0.0032),
         face=dict(face_r=(0.073, 0.077, 0.078), jaw=(0.046, 1.635, 0.024),
@@ -49,7 +49,7 @@ CHARACTERS = {
                   trousers="#3B3E46", belt="#1F1F22", shoes="#2E2620", buttons="#DCE3EA", glasses="#141416"),
         beard_on=False,
         vest_on=False, tie_on=False, glasses_on=True, buttons_on=True,
-        eye=(0.0345, -0.083, 1.7065), eye_r=0.0142, brow=(0.035, -0.094, 1.740),
+        eye=(0.0375, -0.0845, 1.7065), eye_r=0.0142, brow=(0.035, -0.094, 1.740),
         brow_pts=((0.013, -0.0935, 1.7345), (0.029, -0.0955, 1.7405), (0.048, -0.0905, 1.7415),
                   (0.062, -0.0805, 1.7365)), brow_r=(0.0042, 0.0045, 0.0039, 0.0026),
         face=dict(face_r=(0.078, 0.078, 0.079), jaw=(0.05, 1.635, 0.025),
@@ -224,7 +224,7 @@ def head_parts(P, slit=True):
         h = smin(h, capsule(P, (0.02 * s, -0.079, 1.745), (0.05 * s, -0.072, 1.744), 0.007), 0.015)  # brow ridge
     h = smin(h, ellipsoid(P, (0, -0.074, 1.603), F["chin"]), 0.022)                         # chin
     # nose
-    nose = round_cone(P, (0, -0.0905, 1.712), (0, -0.111, 1.676), 0.0058, 0.0112)   # slim bridge between the eyes
+    nose = round_cone(P, (0, -0.0885, 1.716), (0, -0.111, 1.676), 0.0052, 0.0112)   # slim bridge between the eyes
     nose = smin(nose, sphere(P, (0, -0.1145, 1.672), F["nose_r"]), 0.008)
     for s in (1, -1):
         nose = smin(nose, sphere(P, (0.0125 * s, -0.1025, 1.667), 0.0092), 0.006)
@@ -241,7 +241,9 @@ def head_parts(P, slit=True):
     for s in (1, -1):
         # a hair smaller than the eyeball: the skin closes snugly onto the
         # eye all round, no crevice
-        h = ssub(h, sphere(P, (EYE[0] * s, EYE[1], EYE[2]), EYE_R - 0.0008), 0.0025)
+        # shifted a touch toward the nose: the face is fuller on that side,
+        # so this opens the inner corner and the white shows evenly round the iris
+        h = ssub(h, sphere(P, ((EYE[0] - SOCKET_SHIFT) * s, EYE[1], EYE[2]), EYE_R - 0.0004 - SOCKET_SHIFT), 0.002)
     if slit:
         h = ssub(h, ellipsoid(P, (0, -0.1, MOUTH_Z), (0.0225, 0.022, 0.0012)), 0.0015)
         h = np.maximum(h, -mouth_hollow(P))
@@ -266,7 +268,8 @@ def mouth_hollow(P):
 LID_GAP = 0.0007      # lids hug the eyeball, so only their edges show
 UP_LID_DEG = 66      # upper lid reaches down over the top of the iris
 LOW_LID_DEG = 47     # lower lid rises to just touch the iris
-EYE_TOE = 3.0      # degrees each eye turns in at rest
+SOCKET_SHIFT = 0.0018   # how far the socket opening moves toward the nose
+EYE_TOE = 0.0      # degrees each eye turns in at rest
 SKULL = Vector((0, 0.014, 1.712))
 
 
@@ -364,7 +367,7 @@ def glasses_sdf(P):
     nose and arms back to the ears. The front wraps a little round the face."""
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     ex, ey, ez = EYE
-    fy = -0.097                       # the eyes' front surface
+    fy = -0.0985                       # the eyes' front surface
     plane = fy - 0.0145 + (x / 0.07) ** 2 * 0.012
     d = None
     for s in (1, -1):
