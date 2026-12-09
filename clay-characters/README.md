@@ -72,7 +72,7 @@ adapt to the new face.
   * `brow.L/R`
   * `eye.L/R` and the upper and lower lids
   * upper and lower teeth (curved rows that show in a grin)
-  * `collar` and `belt`, plus `vest` and `tie` (Ellis) or `glasses`, `placket` and `buttons` (Graham)
+  * `collar` and `belt`, plus `vest` and `tie` (Ellis) or `placket` and `buttons` (Graham; `glasses` when `glasses_on` is set)
 
   Setting `beard_on=True` in a character's entry adds an optional short clay beard and
   moustache, which get the same face shape keys.
