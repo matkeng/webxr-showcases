@@ -31,7 +31,7 @@ CHARACTERS = {
                   trousers="#4B4239", belt="#3A2A20", shoes="#4A2E1E", buttons="#E8D8B6"),
         beard_on=False,          # True gives him a short clay beard and moustache
         vest_on=True, tie_on=True, glasses_on=False, buttons_on=False,
-        eye=(0.033, -0.0805, 1.707), eye_r=0.0142, brow=(0.036, -0.095, 1.741),
+        eye=(0.0345, -0.083, 1.707), eye_r=0.0142, brow=(0.036, -0.095, 1.741),
         brow_pts=((0.012, -0.0945, 1.7375), (0.029, -0.0965, 1.7445), (0.048, -0.0905, 1.745),
                   (0.063, -0.0795, 1.7385)), brow_r=(0.0052, 0.0058, 0.0049, 0.0032),
         face=dict(face_r=(0.073, 0.077, 0.078), jaw=(0.046, 1.635, 0.024),
@@ -49,7 +49,7 @@ CHARACTERS = {
                   trousers="#3B3E46", belt="#1F1F22", shoes="#2E2620", buttons="#DCE3EA", glasses="#141416"),
         beard_on=False,
         vest_on=False, tie_on=False, glasses_on=True, buttons_on=True,
-        eye=(0.033, -0.0805, 1.7065), eye_r=0.0142, brow=(0.035, -0.094, 1.740),
+        eye=(0.0345, -0.083, 1.7065), eye_r=0.0142, brow=(0.035, -0.094, 1.740),
         brow_pts=((0.013, -0.0935, 1.7345), (0.029, -0.0955, 1.7405), (0.048, -0.0905, 1.7415),
                   (0.062, -0.0805, 1.7365)), brow_r=(0.0042, 0.0045, 0.0039, 0.0026),
         face=dict(face_r=(0.078, 0.078, 0.079), jaw=(0.05, 1.635, 0.025),
@@ -224,11 +224,11 @@ def head_parts(P, slit=True):
         h = smin(h, capsule(P, (0.02 * s, -0.079, 1.745), (0.05 * s, -0.072, 1.744), 0.007), 0.015)  # brow ridge
     h = smin(h, ellipsoid(P, (0, -0.074, 1.603), F["chin"]), 0.022)                         # chin
     # nose
-    nose = round_cone(P, (0, -0.09, 1.712), (0, -0.111, 1.676), 0.009, 0.0115)
+    nose = round_cone(P, (0, -0.0905, 1.712), (0, -0.111, 1.676), 0.0058, 0.0112)   # slim bridge between the eyes
     nose = smin(nose, sphere(P, (0, -0.1145, 1.672), F["nose_r"]), 0.008)
     for s in (1, -1):
         nose = smin(nose, sphere(P, (0.0125 * s, -0.1025, 1.667), 0.0092), 0.006)
-    h = smin(h, nose, 0.008)
+    h = smin(h, nose, 0.0055)
     h = smin(h, lips_sdf(P), 0.006)
     # ears
     for s in (1, -1):
@@ -364,7 +364,7 @@ def glasses_sdf(P):
     nose and arms back to the ears. The front wraps a little round the face."""
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     ex, ey, ez = EYE
-    fy = -0.0945                       # the eyes' front surface
+    fy = -0.097                       # the eyes' front surface
     plane = fy - 0.0145 + (x / 0.07) ** 2 * 0.012
     d = None
     for s in (1, -1):
@@ -617,26 +617,32 @@ def eye_material(iris_hex):
     base = ramp([(0.0, "#E3B9AE"), (0.55, "#EADCD2"), (0.80, "#F1ECE6"), (0.858, "#EFEAE3"), (0.866, dark),
                  (0.874, iris_hex), (0.945, iris_hex), (0.962, "#9C8448"), (0.975, "#5A4524"),
                  (0.9775, "#050505"), (1.0, "#000000")], fwd.outputs[0])
-    # radial streaks: noise along the angle round the eye's axis
-    ang = N.new("ShaderNodeMath")
-    ang.operation = "ARCTAN2"
-    L.new(sep.outputs["X"], ang.inputs[0])
-    L.new(sep.outputs["Z"], ang.inputs[1])
-    comb = N.new("ShaderNodeCombineXYZ")
-    sc_ang = N.new("ShaderNodeMath")
-    sc_ang.operation = "MULTIPLY"
-    sc_ang.inputs[1].default_value = 14.0
-    L.new(ang.outputs[0], sc_ang.inputs[0])
-    sc_rad = N.new("ShaderNodeMath")
-    sc_rad.operation = "MULTIPLY"
-    sc_rad.inputs[1].default_value = 6.0
-    L.new(fwd.outputs[0], sc_rad.inputs[0])
-    L.new(sc_ang.outputs[0], comb.inputs["X"])
-    L.new(sc_rad.outputs[0], comb.inputs["Y"])
+    # radial streaks: noise read on the direction round the eye's axis
+    # (seamless, no angle wrap) plus a little along the radius
+    flat = N.new("ShaderNodeCombineXYZ")
+    L.new(sep.outputs["X"], flat.inputs["X"])
+    L.new(sep.outputs["Z"], flat.inputs["Y"])
+    ring = N.new("ShaderNodeVectorMath")
+    ring.operation = "NORMALIZE"
+    L.new(flat.outputs[0], ring.inputs[0])
+    big = N.new("ShaderNodeVectorMath")
+    big.operation = "SCALE"
+    big.inputs["Scale"].default_value = 9.0
+    L.new(ring.outputs[0], big.inputs[0])
+    rad = N.new("ShaderNodeCombineXYZ")
+    rad_s = N.new("ShaderNodeMath")
+    rad_s.operation = "MULTIPLY"
+    rad_s.inputs[1].default_value = 14.0
+    L.new(fwd.outputs[0], rad_s.inputs[0])
+    L.new(rad_s.outputs[0], rad.inputs["Z"])
+    vec_ = N.new("ShaderNodeVectorMath")
+    vec_.operation = "ADD"
+    L.new(big.outputs[0], vec_.inputs[0])
+    L.new(rad.outputs[0], vec_.inputs[1])
     noise = N.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 2.2
+    noise.inputs["Scale"].default_value = 1.0
     noise.inputs["Detail"].default_value = 4.0
-    L.new(comb.outputs[0], noise.inputs["Vector"])
+    L.new(vec_.outputs[0], noise.inputs["Vector"])
     streak = ramp([(0.3, "#6A6A6A"), (0.7, "#FFFFFF")], noise.outputs["Fac"])
     mask = N.new("ShaderNodeMapRange")                # 1 inside the iris only
     mask.inputs["From Min"].default_value = 0.866
