@@ -194,7 +194,7 @@ def skin(rig, obs):
             w = distance_weights(V, names, tau=0.3)
         elif name in ("head", "beard"):
             w = head_group_weights(V)
-        elif name in ("hair_cap", "hair_coils", "teeth_upper", "glasses"):
+        elif name.startswith("hair_") or name in ("teeth_upper", "glasses"):
             w = {"head": 1.0}
         elif name in ("teeth_lower", "tongue"):
             w = {"jaw": 1.0}

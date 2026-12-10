@@ -41,7 +41,7 @@ CHARACTERS = {
                   nose=dict(bridge_top=(-0.0915, 1.729), bridge_end=(-0.119, 1.668), bridge_r=(0.0054, 0.0086),
                             tip=(-0.12, 1.6635), alae=(0.0099, -0.1055, 1.6595, 0.0074))),
         up_lid=67, low_lid=49,
-        hair_style="curls",
+        hair_style="mop", hair_styles=("mop", "curtains", "spiky", "quiff_fade", "shaggy"),
         hairline=[(0, 29), (25, 28), (50, 17), (66, -14), (78, -16), (86, 15), (102, 15), (118, -2), (145, -32),
                   (180, -36)],
     ),
@@ -64,7 +64,7 @@ CHARACTERS = {
                   nose=dict(bridge_top=(-0.0915, 1.728), bridge_end=(-0.1195, 1.668), bridge_r=(0.0056, 0.0088),
                             tip=(-0.1205, 1.6635), alae=(0.0102, -0.1055, 1.6595, 0.0076))),
         up_lid=67, low_lid=49,
-        hair_style="swept",
+        hair_style="swept", hair_styles=("swept", "side_part", "crew", "slick", "curly_top"),
         hairline=[(0, 31), (28, 29), (52, 17), (68, -2), (80, -10), (90, 10), (104, 10), (120, -6), (150, -30),
                   (180, -34)],
     ),
@@ -80,7 +80,7 @@ def configure(cid):
                                       tie_on=c["tie_on"], glasses_on=c["glasses_on"],
                                       buttons_on=c["buttons_on"]),
              EYE=c["eye"], EYE_R=c["eye_r"], BROW=c["brow"], BROW_PTS=c["brow_pts"], BROW_RADII=c["brow_r"],
-             FACE=c["face"], HAIR_STYLE=c["hair_style"], HAIRLINE=c["hairline"],
+             FACE=c["face"], HAIR_STYLE=c["hair_style"], HAIR_STYLE_LIST=c["hair_styles"], HAIRLINE=c["hairline"],
              UP_LID_DEG=c.get("up_lid", 66), LOW_LID_DEG=c.get("low_lid", 47))
     _MATS.clear()
 
@@ -309,35 +309,162 @@ def lock_profile(phi, spacing):
     return np.abs(np.sin(np.radians(phi) * 180.0 / spacing)) ** 0.45
 
 
-def hair_cap_sdf(P):
+def _fib_dirs(n, min_el):
+    """Roughly even directions over the sphere above elevation min_el (deg)."""
+    i = np.arange(n * 4) + 0.5
+    zc = 1 - 2 * i / (n * 4)
+    th = np.pi * (1 + 5 ** 0.5) * i
+    d = np.stack([np.sqrt(1 - zc ** 2) * np.cos(th), np.sqrt(1 - zc ** 2) * np.sin(th), zc], 1)
+    el = np.degrees(np.arcsin(d[:, 2]))
+    return d[el > min_el].astype(np.float32)
+
+
+def tufts(q, dirs, radius_deg, power=1.3):
+    """1 at each tuft's centre falling to 0 at radius_deg away (for spikes and curls)."""
+    n = q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-6)
+    out = np.zeros(len(q), np.float32)
+    cr = math.cos(math.radians(radius_deg))
+    for d in dirs:
+        c = n @ d
+        np.maximum(out, np.clip((c - cr) / (1 - cr), 0, 1) ** power, out=out)
+    return out
+
+
+# Hair styles. Each takes the point context c and returns (thickness of the
+# shell over the scalp, elevation of its lower edge), both per point.
+def _swept(c):
+    """Swept up off the forehead into a big quiff, then straight back."""
+    q, P, az, t = c["q"], c["P"], c["az"], c["taper"]
+    lock = lock_profile(np.degrees(np.arctan2(q[:, 0], q[:, 2] + 0.02)), 17.0)
+    front_top = sdf.smoothstep(1.73, 1.80, P[:, 2]) * sdf.smoothstep(0.06, -0.07, P[:, 1])
+    thick = 0.011 + 0.011 * t + 0.024 * front_top
+    depth = 0.0045 * (0.4 + 0.6 * t)
+    return thick - depth * (1.0 - lock), c["hl"] - 2.5 * lock * sdf.smoothstep(40.0, 90.0, az)
+
+
+def _mop(c):
+    """A full rounded mop: locks fall from the crown, with scalloped tips."""
+    az, el, t = c["az"], c["el"], c["taper"]
+    lock = lock_profile(c["side"] * az + 0.35 * el, 24.0)
+    thick = 0.013 + 0.011 * t + 0.007 * sdf.smoothstep(25.0, 75.0, el)
+    depth = 0.0055 * sdf.smoothstep(78.0, 55.0, el)
+    return thick - depth * (1.0 - lock), c["hl"] - 4.0 * lock * sdf.smoothstep(25.0, 60.0, az)
+
+
+def _side_part(c):
+    """Classic side part on his left, combed across in a soft wave over the brow."""
+    q, P, az, t = c["q"], c["P"], c["az"], c["taper"]
+    xp = 0.03
+    lock = lock_profile(np.degrees(np.arctan2(q[:, 0] - xp, q[:, 2] + 0.03)), 12.0)
+    top = sdf.smoothstep(1.735, 1.77, P[:, 2])
+    part = np.exp(-((q[:, 0] - xp) / 0.0032) ** 2) * top * sdf.smoothstep(0.07, 0.02, q[:, 1])
+    wave = (sdf.smoothstep(1.71, 1.78, P[:, 2]) * sdf.smoothstep(0.05, -0.08, P[:, 1])
+            * sdf.smoothstep(xp + 0.002, xp - 0.03, q[:, 0]))
+    thick = 0.009 + 0.007 * t + 0.012 * wave - 0.008 * part
+    thick = thick - 0.003 * (1.0 - lock) * (0.4 + 0.6 * t)
+    return thick, c["hl"] - 1.5 * lock * sdf.smoothstep(40.0, 90.0, az)
+
+
+def _crew(c):
+    """Short crew cut: a close, finely stippled shell, a touch longer at the front."""
+    P, az, el, t = c["P"], c["az"], c["el"], c["taper"]
+    st = lock_profile(c["side"] * az, 5.0) * lock_profile(el, 5.0)
+    front = sdf.smoothstep(1.74, 1.80, P[:, 2]) * sdf.smoothstep(0.05, -0.07, P[:, 1])
+    thick = 0.0035 + 0.004 * t + 0.0045 * front - 0.0012 * (1.0 - st)
+    return thick, c["hl"] + 1.0 + 3.0 * sdf.smoothstep(50.0, 90.0, az)
+
+
+def _slick(c):
+    """Slicked straight back: flat and close, fine comb lines, receding temples."""
+    q, P, az, t = c["q"], c["P"], c["az"], c["taper"]
+    lock = lock_profile(np.degrees(np.arctan2(q[:, 0], q[:, 2] + 0.02)), 6.5)
+    front = sdf.smoothstep(1.74, 1.79, P[:, 2]) * sdf.smoothstep(0.04, -0.07, P[:, 1])
+    thick = 0.006 + 0.007 * t + 0.005 * front - 0.0017 * (1.0 - lock) * t
+    edge = c["hl"] + 7.0 * np.exp(-((az - 32.0) / 12.0) ** 2) + 2.0 * sdf.smoothstep(15.0, 0.0, az)
+    return thick, edge
+
+
+_CURL_DIRS = _fib_dirs(70, 18.0)
+_SPIKE_DIRS = _fib_dirs(26, 22.0)
+
+
+def _curly_top(c):
+    """Short tight curls piled on top, clipped short at the back and sides."""
+    q, el, t = c["q"], c["el"], c["taper"]
+    curls = tufts(q, _CURL_DIRS, 9.0, power=0.6)
+    top = sdf.smoothstep(22.0, 42.0, el)
+    thick = 0.004 + 0.003 * t + top * (0.008 + 0.009 * curls)
+    return thick, c["hl"] + 1.0
+
+
+def _curtains(c):
+    """Centre-parted curtains falling either side of the forehead."""
+    q, P, az, t = c["q"], c["P"], c["az"], c["taper"]
+    lock = lock_profile(np.degrees(np.arctan2(-q[:, 1], q[:, 2])), 13.0)
+    part = (np.exp(-(q[:, 0] / 0.0035) ** 2) * sdf.smoothstep(1.735, 1.77, P[:, 2])
+            * sdf.smoothstep(0.06, 0.0, q[:, 1]))
+    wings = sdf.smoothstep(0.0, 0.03, np.abs(q[:, 0])) * sdf.smoothstep(1.70, 1.77, P[:, 2]) \
+        * sdf.smoothstep(0.0, -0.08, P[:, 1])
+    thick = 0.011 + 0.009 * t + 0.006 * wings - 0.009 * part - 0.0035 * (1.0 - lock)
+    fr = sdf.smoothstep(55.0, 30.0, az)
+    edge = c["hl"] - fr * (13.0 * sdf.smoothstep(2.0, 20.0, az) + 2.5 * lock)
+    return thick, edge
+
+
+def _spiky(c):
+    """Lego-style spiky top: chunky tufts pulled up into points, short sides."""
+    q, el, t = c["q"], c["el"], c["taper"]
+    spikes = tufts(q, _SPIKE_DIRS, 15.0, power=1.4)
+    top = sdf.smoothstep(18.0, 38.0, el)
+    thick = 0.006 + 0.004 * t + top * (0.005 + 0.017 * spikes)
+    return thick, c["hl"]
+
+
+def _quiff_fade(c):
+    """Faded short sides and a long top lifted into a quiff swept to his right."""
+    q, P, el, t = c["q"], c["P"], c["el"], c["taper"]
+    lock = lock_profile(np.degrees(np.arctan2(q[:, 0] + 0.01, q[:, 2] + 0.02)), 14.0)
+    top = sdf.smoothstep(36.0, 50.0, el)
+    quiff = (sdf.smoothstep(1.73, 1.80, P[:, 2]) * sdf.smoothstep(0.05, -0.08, P[:, 1])
+             * sdf.smoothstep(0.05, -0.02, q[:, 0]))
+    thick = 0.0028 + 0.002 * t + top * (0.011 + 0.004 * t) + 0.02 * quiff - 0.003 * (1.0 - lock) * top
+    return thick, c["hl"] + 1.5
+
+
+def _shaggy(c):
+    """Longer shaggy layers over the ears and down to the collar, a side fringe."""
+    az, el, t, side = c["az"], c["el"], c["taper"], c["side"]
+    lock = lock_profile(side * az + 0.25 * el, 13.0)
+    ears = np.exp(-((az - 92.0) / 26.0) ** 2)
+    low = sdf.smoothstep(10.0, -25.0, el) * sdf.smoothstep(55.0, 85.0, az)
+    thick = 0.012 + 0.009 * t + 0.006 * low + 0.004 * ears - 0.004 * (1.0 - lock)
+    fringe = sdf.smoothstep(48.0, 12.0, az) * np.where(side < 0, 1.0, 0.55) * 11.0
+    edge = (c["hl"] - 38.0 * ears - 14.0 * sdf.smoothstep(110.0, 170.0, az) - fringe
+            - 4.0 * lock * sdf.smoothstep(15.0, 50.0, az))
+    return thick, edge
+
+
+HAIR_STYLES = {
+    "swept": ("Swept-back quiff", _swept), "side_part": ("Classic side part", _side_part),
+    "crew": ("Short crew cut", _crew), "slick": ("Slicked back", _slick),
+    "curly_top": ("Curly top, short sides", _curly_top),
+    "mop": ("Moulded mop", _mop), "curtains": ("Centre-parted curtains", _curtains),
+    "spiky": ("Spiky top", _spiky), "quiff_fade": ("Faded sides, side quiff", _quiff_fade),
+    "shaggy": ("Shaggy layers", _shaggy),
+}
+
+
+def hair_cap_sdf(P, style=None):
     """One solid, chunky moulded hairpiece (toy-figure style): a thick shell
-    with a clean rounded edge, carved into a few big locks."""
+    over the scalp with a clean rounded edge, shaped by the hair style."""
     h = head_parts(P, slit=False)
     az, el = sph(P)
     q = P - vec(SKULL)
-    side = np.sign(q[:, 0])
-    taper = sdf.smoothstep(0.0, 22.0, el - hairline_el(az))
-    if HAIR_STYLE == "swept":
-        # swept up off the forehead into a big quiff, then straight back;
-        # the locks run front to back over the top and along the sides
-        phi = np.degrees(np.arctan2(q[:, 0], q[:, 2] + 0.02))
-        lock = lock_profile(phi, 17.0)
-        front_top = sdf.smoothstep(1.73, 1.80, P[:, 2]) * sdf.smoothstep(0.06, -0.07, P[:, 1])
-        thick = 0.011 + 0.011 * taper + 0.024 * front_top
-        depth = 0.0045 * (0.4 + 0.6 * taper)
-        edge = hairline_el(az) - 2.5 * lock * sdf.smoothstep(40.0, 90.0, az)
-    else:
-        # a full rounded mop: locks fall from the crown, sweeping a little
-        # sideways, with scalloped tips at the hairline
-        phi = side * az + 0.35 * el
-        lock = lock_profile(phi, 24.0)
-        crown = sdf.smoothstep(25.0, 75.0, el)
-        thick = 0.013 + 0.011 * taper + 0.007 * crown
-        depth = 0.0055 * sdf.smoothstep(78.0, 55.0, el)
-        edge = hairline_el(az) - 4.0 * lock * sdf.smoothstep(25.0, 60.0, az)
-    thick = thick - depth * (1.0 - lock)
-    mask = (edge - el) * 0.0018
-    return smax(h - thick, mask, 0.005)
+    hl = hairline_el(az)
+    c = dict(P=P, q=q, az=az, el=el, side=np.sign(q[:, 0]), hl=hl,
+             taper=sdf.smoothstep(0.0, 22.0, el - hl))
+    thick, edge = HAIR_STYLES[style or HAIR_STYLE][1](c)
+    return smax(h - thick, (edge - el) * 0.0018, 0.005)
 
 
 def hair_taper(p):
@@ -1075,6 +1202,16 @@ def build_model(coll, fine=1.0):
     # hair cap and coils, beard, brows
     v, q = sdf.mesh_sdf(hair_cap_sdf, (-0.15, -0.16, 1.58), (0.15, 0.17, 1.96), st(0.0025))
     obs["hair_cap"] = to_object("hair_cap", v, q, coll, (hair_m,), smooth_iters=3, head=True)
+    # the other hair styles, hidden: show one and hide hair_cap to swap
+    alt = bpy.data.collections.new("hair_styles")
+    coll.children.link(alt)
+    for style in HAIR_STYLE_LIST:
+        if style == HAIR_STYLE:
+            continue
+        v, q = sdf.mesh_sdf(lambda P, s=style: hair_cap_sdf(P, s), (-0.15, -0.16, 1.56), (0.15, 0.17, 1.96),
+                            st(0.0025))
+        ob = obs[f"hair_{style}"] = to_object(f"hair_{style}", v, q, alt, (hair_m,), smooth_iters=3, head=True)
+        ob.hide_render = ob.hide_viewport = True
     if S["beard_on"]:
         v, q = sdf.mesh_sdf(beard_sdf, (-0.11, -0.13, 1.55), (0.11, 0.06, 1.72), st(0.0022))
         obs["beard"] = to_object("beard", v, q, coll, (beard_m,), head=True)
