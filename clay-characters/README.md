@@ -10,12 +10,32 @@ sync and set of actions, so any animation works on either of them.
 | Clean-shaven, slim oval face, long straight nose, almond-shaped blue eyes, a dark moulded mop of hair, cream shirt, olive knit sweater vest, maroon tie. | Silver hair swept up and back, a slim oval face, long straight nose, almond-shaped blue eyes, a big toothy grin, blue button-up shirt. |
 
 Contact sheets for each character are in `previews/<id>/`: `<id>_turnaround.jpg`,
-`<id>_expressions.jpg`, `<id>_mouths.jpg` and `<id>_poses.jpg`. Every single still is in
+`<id>_expressions.jpg`, `<id>_mouths.jpg`, `<id>_poses.jpg` and `<id>_hair_styles.jpg`. Every single still is in
 `previews/<id>/shots/`. There is no video.
 
 ![Graham turnaround](previews/graham/graham_turnaround.jpg)
 ![Graham expressions](previews/graham/graham_expressions.jpg)
 ![Ellis expressions](previews/ellis/ellis_expressions.jpg)
+
+## Hair styles
+
+Each character has five moulded hair styles. The first is the default (`hair_cap`); the other four are
+in the hidden `hair_styles` collection of the `.blend` as `hair_<style>`, already skinned to the head
+bone. To swap, hide `hair_cap` and show another. The GLB carries only the default.
+
+| Graham | Ellis |
+|---|---|
+| `swept`: swept-back quiff (default) | `mop`: moulded mop (default) |
+| `side_part`: classic side part | `curtains`: centre-parted curtains |
+| `crew`: short crew cut | `spiky`: spiky top |
+| `slick`: slicked back | `quiff_fade`: faded sides, side quiff |
+| `curly_top`: curly top, short sides | `shaggy`: shaggy layers over the ears |
+
+![Graham hair styles](previews/graham/graham_hair_styles.jpg)
+![Ellis hair styles](previews/ellis/ellis_hair_styles.jpg)
+
+To render the sheets: `python render_hair_styles.py --character <id>`. To make another style the
+default, set `hair_style` in the character's entry to one of its `hair_styles`.
 
 ## Files
 
@@ -27,6 +47,7 @@ Contact sheets for each character are in `previews/<id>/`: `<id>_turnaround.jpg`
 | `model.py` | The sculpt. Every part is a signed-distance shape melted together like pressed clay, plus the clay materials. Each character is an entry in `CHARACTERS`. |
 | `sdf.py` | A small NumPy toolkit: SDF primitives, smooth unions, a surface-nets mesher and Taubin smoothing. |
 | `rig.py` | Skeleton, skin weights, face shape keys and the face controls that drive them. |
+| `render_hair_styles.py` | Renders each hair style from the front, side and back into `<id>_hair_styles.jpg`. |
 | `animate.py` | The pose helpers, expressions, lip-sync mouths, text-to-lip-sync and the 10 actions. |
 | `compose_sheets.py` | Lays out a character's stills as contact sheets. |
 
@@ -51,7 +72,8 @@ Copy an entry in `CHARACTERS` (`model.py`) and change it. Each entry sets:
 * the outfit switches: `vest_on`, `tie_on`, `glasses_on`, `buttons_on` and `beard_on`;
 * the eye position and size, and the brow curve;
 * the face shape (`face`): face width, jaw corners, cheeks, chin, nose tip and ears;
-* the hairline and hair style: `"curls"` (rope coils) or `"swept"` (brushed up and back).
+* the hairline, the hair styles it gets (`hair_styles`, any of the shapes in `HAIR_STYLES`) and
+  which of them is the default (`hair_style`).
 
 Then build it with `--character <id>`. The skeleton, weights, shape keys and actions all
 adapt to the new face.
@@ -68,7 +90,7 @@ adapt to the new face.
   * `body` (shirt, trousers and shoes)
   * `hand.L/R`
   * `head` (skin, lips and the inside of the mouth)
-  * `hair_cap` and `hair_coils` (the curls or swept strands)
+  * `hair_cap` (the default hair style) and the alternative `hair_<style>` pieces
   * `brow.L/R`
   * `eye.L/R` and the upper and lower lids
   * upper and lower teeth (curved rows that show in a grin)

@@ -368,9 +368,9 @@ def _side_part(c):
 def _crew(c):
     """Short crew cut: a close shell of fine bristly tufts, a touch longer at the front."""
     q, P, az, t = c["q"], c["P"], c["az"], c["taper"]
-    brush = tufts(q, _BRUSH_DIRS, 4.5, power=0.8)
+    brush = tufts(q, _BRUSH_DIRS, 7.5, power=1.0)
     front = sdf.smoothstep(1.74, 1.80, P[:, 2]) * sdf.smoothstep(0.05, -0.07, P[:, 1])
-    thick = 0.0035 + 0.004 * t + 0.005 * front + 0.0028 * brush
+    thick = 0.0035 + 0.004 * t + 0.005 * front + 0.0035 * brush
     return thick, c["hl"] + 1.0 + 3.0 * sdf.smoothstep(50.0, 90.0, az)
 
 
@@ -388,7 +388,7 @@ def _slick(c):
 
 _CURL_DIRS = _fib_dirs(70, 18.0)
 _SPIKE_DIRS = _fib_dirs(24, 24.0)
-_BRUSH_DIRS = _fib_dirs(420, -50.0)
+_BRUSH_DIRS = _fib_dirs(170, -50.0)
 
 
 def _curly_top(c):

@@ -333,7 +333,8 @@ def export_glb(sc, rig, char, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
     for ob in char.all_objects:
-        ob.select_set(True)
+        if not ob.hide_render:            # the default hair only, not the hidden alternatives
+            ob.select_set(True)
     rig.animation_data.action = None
     A.rest(rig)
     bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format="GLB", export_apply=False,
