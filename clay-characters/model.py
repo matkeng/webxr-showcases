@@ -366,26 +366,29 @@ def _side_part(c):
 
 
 def _crew(c):
-    """Short crew cut: a close, finely stippled shell, a touch longer at the front."""
-    P, az, el, t = c["P"], c["az"], c["el"], c["taper"]
-    st = lock_profile(c["side"] * az, 5.0) * lock_profile(el, 5.0)
+    """Short crew cut: a close shell of fine bristly tufts, a touch longer at the front."""
+    q, P, az, t = c["q"], c["P"], c["az"], c["taper"]
+    brush = tufts(q, _BRUSH_DIRS, 4.5, power=0.8)
     front = sdf.smoothstep(1.74, 1.80, P[:, 2]) * sdf.smoothstep(0.05, -0.07, P[:, 1])
-    thick = 0.0035 + 0.004 * t + 0.0045 * front - 0.0012 * (1.0 - st)
+    thick = 0.0035 + 0.004 * t + 0.005 * front + 0.0028 * brush
     return thick, c["hl"] + 1.0 + 3.0 * sdf.smoothstep(50.0, 90.0, az)
 
 
 def _slick(c):
-    """Slicked straight back: flat and close, fine comb lines, receding temples."""
-    q, P, az, t = c["q"], c["P"], c["az"], c["taper"]
-    lock = lock_profile(np.degrees(np.arctan2(q[:, 0], q[:, 2] + 0.02)), 6.5)
+    """Slicked straight back: close and glossy, deep comb lines, receding temples,
+    a little lift at the front and a flick at the nape."""
+    q, P, az, el, t = c["q"], c["P"], c["az"], c["el"], c["taper"]
+    lock = lock_profile(np.degrees(np.arctan2(q[:, 0], q[:, 2] + 0.03)), 8.0)
     front = sdf.smoothstep(1.74, 1.79, P[:, 2]) * sdf.smoothstep(0.04, -0.07, P[:, 1])
-    thick = 0.006 + 0.007 * t + 0.005 * front - 0.0017 * (1.0 - lock) * t
+    nape = sdf.smoothstep(130.0, 170.0, az) * sdf.smoothstep(0.0, -25.0, el)
+    thick = 0.007 + 0.006 * t + 0.007 * front + 0.004 * nape - 0.0032 * (1.0 - lock)
     edge = c["hl"] + 7.0 * np.exp(-((az - 32.0) / 12.0) ** 2) + 2.0 * sdf.smoothstep(15.0, 0.0, az)
     return thick, edge
 
 
 _CURL_DIRS = _fib_dirs(70, 18.0)
-_SPIKE_DIRS = _fib_dirs(26, 22.0)
+_SPIKE_DIRS = _fib_dirs(24, 24.0)
+_BRUSH_DIRS = _fib_dirs(420, -50.0)
 
 
 def _curly_top(c):
@@ -393,7 +396,7 @@ def _curly_top(c):
     q, el, t = c["q"], c["el"], c["taper"]
     curls = tufts(q, _CURL_DIRS, 9.0, power=0.6)
     top = sdf.smoothstep(22.0, 42.0, el)
-    thick = 0.004 + 0.003 * t + top * (0.008 + 0.009 * curls)
+    thick = 0.004 + 0.003 * t + top * (0.007 + 0.012 * curls)
     return thick, c["hl"] + 1.0
 
 
@@ -414,9 +417,9 @@ def _curtains(c):
 def _spiky(c):
     """Lego-style spiky top: chunky tufts pulled up into points, short sides."""
     q, el, t = c["q"], c["el"], c["taper"]
-    spikes = tufts(q, _SPIKE_DIRS, 15.0, power=1.4)
+    spikes = tufts(q, _SPIKE_DIRS, 14.0, power=2.2)
     top = sdf.smoothstep(18.0, 38.0, el)
-    thick = 0.006 + 0.004 * t + top * (0.005 + 0.017 * spikes)
+    thick = 0.006 + 0.004 * t + top * (0.004 + 0.032 * spikes)
     return thick, c["hl"]
 
 
@@ -434,13 +437,14 @@ def _quiff_fade(c):
 def _shaggy(c):
     """Longer shaggy layers over the ears and down to the collar, a side fringe."""
     az, el, t, side = c["az"], c["el"], c["taper"], c["side"]
-    lock = lock_profile(side * az + 0.25 * el, 13.0)
+    lock = lock_profile(side * az + 0.25 * el + 0.3 * np.minimum(az, 40.0), 13.0)
     ears = np.exp(-((az - 92.0) / 26.0) ** 2)
     low = sdf.smoothstep(10.0, -25.0, el) * sdf.smoothstep(55.0, 85.0, az)
     thick = 0.012 + 0.009 * t + 0.006 * low + 0.004 * ears - 0.004 * (1.0 - lock)
-    fringe = sdf.smoothstep(48.0, 12.0, az) * np.where(side < 0, 1.0, 0.55) * 11.0
-    edge = (c["hl"] - 38.0 * ears - 14.0 * sdf.smoothstep(110.0, 170.0, az) - fringe
-            - 4.0 * lock * sdf.smoothstep(15.0, 50.0, az))
+    # a fringe swept across to his right: long on that side, short on the other
+    fringe = sdf.smoothstep(50.0, 5.0, az) * np.where(side < 0, 15.0, 2.0 + 5.0 * sdf.smoothstep(30.0, 10.0, az))
+    edge = (c["hl"] - 36.0 * ears - 8.0 * sdf.smoothstep(110.0, 170.0, az) - fringe
+            - 3.0 * lock * sdf.smoothstep(15.0, 50.0, az) * sdf.smoothstep(150.0, 120.0, az))
     return thick, edge
 
 
@@ -1196,7 +1200,7 @@ def build_model(coll, fine=1.0):
     lip_zone = (lips_sdf(c) < 0.0012) & (c[:, 1] < -0.094)
     idx[lip_zone] = 1
     idx[mouth_hollow(c) < 0.0035] = 2
-    idx[(np.abs(c[:, 2] - MOUTH_Z) < 0.0022) & (np.abs(c[:, 0]) < 0.022) & (c[:, 1] > -0.104)] = 2
+    idx[(np.abs(c[:, 2] - MOUTH_Z) < 0.0022) & (np.abs(c[:, 0]) < 0.022) & (c[:, 1] > -0.104) & (c[:, 1] < -0.05)] = 2
     obs["head"] = to_object("head", v, q, coll, (skin, lips, mouth), idx, head=True)
 
     # hair cap and coils, beard, brows

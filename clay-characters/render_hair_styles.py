@@ -27,6 +27,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--character", default="ellis", choices=sorted(M.CHARACTERS))
     ap.add_argument("--quick", action="store_true", help="coarse meshes, few samples")
+    ap.add_argument("--styles", help="comma-separated styles to render (default all)")
     ap.add_argument("--out", help="folder for the stills and sheet (default previews/<id>)")
     args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
     cid = args.character
@@ -47,7 +48,8 @@ def main():
     target = M.headpt((0, 0.0, 1.73))
     hair = {s: obs["hair_cap" if s == M.HAIR_STYLE else f"hair_{s}"] for s in M.HAIR_STYLE_LIST}
     items = []
-    for style in M.HAIR_STYLE_LIST:
+    todo = args.styles.split(",") if args.styles else M.HAIR_STYLE_LIST
+    for style in todo:
         for s, ob in hair.items():
             ob.hide_render = s != style
         for view, az, el in VIEWS:
