@@ -77,7 +77,7 @@ CHARACTERS = {
                   badge="#27357E", badge_trim="#F2F0EA", freckles="#B8774E"),
         beard_on=False, vest_on=False, tie_on=False, glasses_on=False, buttons_on=False,
         collar_on=False, belt_on=False, tee=True, shorts=True, badge_on=True,
-        scale=0.74, head_scale=1.42,          # about 1.4 m tall, with a child's larger head
+        scale=0.74, head_scale=1.6, portrait_dist=1.36,          # about 1.4 m tall, with a child's larger head
         eye=(0.036, -0.0835, 1.7035), eye_r=0.015, brow=(0.036, -0.095, 1.736),
         brow_pts=((0.013, -0.0945, 1.7315), (0.029, -0.0965, 1.7375), (0.047, -0.092, 1.7375),
                   (0.06, -0.083, 1.733)), brow_r=(0.0034, 0.0038, 0.0033, 0.0022),
@@ -107,6 +107,7 @@ def configure(cid):
                                       belt_on=c.get("belt_on", True), tee=c.get("tee", False),
                                       shorts=c.get("shorts", False), badge_on=c.get("badge_on", False)),
              SCALE=c.get("scale", 1.0), HEAD_SCALE=c.get("head_scale", 1.24),
+             PORTRAIT_DIST=c.get("portrait_dist", 1.25),
              EYE=c["eye"], EYE_R=c["eye_r"], BROW=c["brow"], BROW_PTS=c["brow_pts"], BROW_RADII=c["brow_r"],
              FACE=c["face"], HAIR_STYLE=c["hair_style"], HAIR_STYLE_LIST=c["hair_styles"], HAIRLINE=c["hairline"],
              UP_LID_DEG=c.get("up_lid", 66), LOW_LID_DEG=c.get("low_lid", 47))
@@ -282,7 +283,7 @@ def head_parts(P, slit=True):
         ear = ssub(ear, sphere(P, ((F["face_r"][0] + 0.024) * s, 0.014, 1.692), F["ear"][0] * 1.15), 0.003)
         h = smin(h, ear, 0.006)
     # neck stub that tucks over the body's neck
-    h = smin(h, capsule(P, (0, 0.012, 1.588), (0, 0.008, 1.665), 0.054), 0.02)
+    h = smin(h, capsule(P, (0, 0.012, 1.588), (0, 0.008, 1.665), 0.054 * 1.24 / HEAD_SCALE), 0.02)
     # eye sockets
     for s in (1, -1):
         # a hair smaller than the eyeball: the skin closes snugly onto the
@@ -673,6 +674,7 @@ def tie_sdf(P):
     return smin(blade, knot, 0.004)
 
 
+SHORTS_Z = 0.57          # where a pair of shorts ends (just above the knee)
 TEE_SLEEVE = 0.62      # how far down the upper arm a T-shirt sleeve reaches (0 shoulder, 1 elbow)
 BADGE_C, BADGE_R = (0.0, 1.30), 0.056      # chest print: centre (x, z) and radius
 
@@ -680,9 +682,12 @@ BADGE_C, BADGE_R = (0.0, 1.30), 0.056      # chest print: centre (x, z) and radi
 NECKLINE_R = 0.079      # a T-shirt's round neckline, measured from the neck's axis
 
 
-def neck_r(P):
-    """Distance from the neck's axis, centred so the neckline sits a little lower at the front."""
-    return np.hypot(P[:, 0], P[:, 1] - 0.004)
+def neckline(P):
+    """Negative inside a T-shirt's neck opening: a circle round the neck on
+    the shoulders, cut straight across the throat (lower) and the nape (higher)."""
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    floor = np.maximum(1.456 - 2.0 * np.maximum(y + 0.03, 0.0), 1.485 - 2.0 * np.maximum(0.045 - y, 0.0))
+    return np.maximum(np.hypot(x, y - 0.004) - NECKLINE_R, floor - z)
 
 
 def arm_t(P, side):
@@ -694,9 +699,17 @@ def arm_t(P, side):
 
 def neck_rib_sdf(P):
     """The rolled rib round a T-shirt's neck: a band lying on the body along the neckline."""
-    band = np.maximum.reduce([np.abs(body_sdf(P) - 0.0015) - 0.0032, np.abs(neck_r(P) - NECKLINE_R) - 0.0052,
-                              1.40 - P[:, 2]])
+    band = np.maximum.reduce([np.abs(body_sdf(P) - 0.0015) - 0.0032, np.abs(neckline(P)) - 0.0052, 1.40 - P[:, 2]])
     return band - 0.0015
+
+
+def hems_sdf(P):
+    """The T-shirt's bottom hem and the shorts' cuffs: bands standing just proud of the body."""
+    z = P[:, 2]
+    shell = np.abs(body_sdf(P) - 0.0015) - 0.003
+    waist = np.maximum.reduce([shell, np.abs(z - 1.0) - 0.011, np.abs(P[:, 0]) - 0.24])
+    cuffs = np.maximum(shell, np.abs(z - SHORTS_Z) - 0.01)
+    return np.minimum(waist, cuffs) - 0.001
 
 
 def sleeves_sdf(P):
@@ -1330,10 +1343,10 @@ def build_model(coll, fine=1.0):
         for s, side in SIDES.items():
             idx[(full == f"arm.{s}") & (arm_t(c, side) > TEE_SLEEVE)] = 3
         idx[(region == "neck") | (region == "torso")] = 0
-        idx[(neck_r(c) < NECKLINE_R) & (c[:, 2] > 1.40)] = 3
+        idx[(neckline(c) < 0) & (c[:, 2] > 1.40)] = 3
         idx[(region == "torso") & (c[:, 2] < 0.998)] = 1
     if S["shorts"]:
-        idx[(region == "leg") & (c[:, 2] < 0.57)] = 3
+        idx[(region == "leg") & (c[:, 2] < SHORTS_Z)] = 3
     obs["body"] = to_object("body", v, q, coll, (shirt, trousers, shoes, skin), idx)
 
     # hands
@@ -1428,6 +1441,10 @@ def build_model(coll, fine=1.0):
         obs["collar"] = to_object("collar", v, q, coll, (shirt,))
         v, q = sdf.mesh_sdf(sleeves_sdf, (-0.5, -0.12, 1.1), (0.5, 0.14, 1.5), st(0.0028))
         obs["sleeves"] = to_object("sleeves", v, q, coll, (shirt,))
+    if S["tee"] and S["shorts"]:
+        v, q = sdf.mesh_sdf(hems_sdf, (-0.26, -0.18, 0.54), (0.26, 0.18, 1.03), st(0.003))
+        c = centroids(v, q)
+        obs["hems"] = to_object("hems", v, q, coll, (shirt, trousers), (c[:, 2] < 0.8).astype(np.int32))
     if S["badge_on"]:
         badge_m = clay("badge", S["badge"], rough=0.5, sss=0.0, finger=0.04)
         trim_m = clay("badge_trim", S["badge_trim"], rough=0.5, sss=0.0, finger=0.04)

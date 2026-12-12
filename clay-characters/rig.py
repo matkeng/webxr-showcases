@@ -192,6 +192,8 @@ def skin(rig, obs):
             names = SPINE + [f"clavicle.{s}" for s in SIDES] + ([f"upper_arm.{s}" for s in SIDES]
                                                                 if name in ("vest", "sleeves") else [])
             w = distance_weights(V, names, tau=0.3)
+        elif name == "hems":
+            w = distance_weights(V, ["hips", "spine"] + [f"{b}.{s}" for s in SIDES for b in ("thigh", "shin")])
         elif name in ("head", "beard"):
             w = head_group_weights(V)
         elif name.startswith("hair_") or name in ("teeth_upper", "glasses"):

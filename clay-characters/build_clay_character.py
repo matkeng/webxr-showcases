@@ -255,7 +255,7 @@ def render_portrait(sc, rig, cam, quick, studio_coll):
                         A.sym(eye=(-2, 0, -6))))
     posed(sc, rig, p)
     t = M.headpt((0, -0.02, 1.66))
-    orbit(cam, -14, 3, 1.25, t, 85)
+    orbit(cam, -14, 3, M.PORTRAIT_DIST, t, 85)
     cam.location.z -= 0.04 * M.SCALE * M.HEAD_SCALE / 1.24
     cam.data.dof.use_dof = True
     cam.data.dof.focus_object = bpy.data.objects["eye.R"]
