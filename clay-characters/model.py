@@ -68,6 +68,31 @@ CHARACTERS = {
         hairline=[(0, 31), (28, 29), (52, 17), (68, -2), (80, -10), (90, 10), (104, 10), (120, -6), (150, -30),
                   (180, -34)],
     ),
+    # Finn: a boy with a short blonde crop, a round freckled face, a small
+    # upturned nose and big blue eyes; child-sized, in a grey T-shirt and shorts
+    "finn": dict(
+        spec=dict(name="Finn", skin="#E9B08E", lid="#DDA082", lips="#CF8676", hair="#CDAA62", beard="#CDAA62",
+                  brows="#BC9A60", iris="#5E93C4", shirt="#A6A8AC", vest="#A6A8AC", tie="#A6A8AC",
+                  trousers="#2F3B5E", belt="#2F3B5E", shoes="#E6E2DA", buttons="#A6A8AC",
+                  badge="#27357E", badge_trim="#F2F0EA", freckles="#B8774E"),
+        beard_on=False, vest_on=False, tie_on=False, glasses_on=False, buttons_on=False,
+        collar_on=False, belt_on=False, tee=True, shorts=True, badge_on=True,
+        scale=0.74, head_scale=1.42,          # about 1.4 m tall, with a child's larger head
+        eye=(0.036, -0.0835, 1.7035), eye_r=0.015, brow=(0.036, -0.095, 1.736),
+        brow_pts=((0.013, -0.0945, 1.7315), (0.029, -0.0965, 1.7375), (0.047, -0.092, 1.7375),
+                  (0.06, -0.083, 1.733)), brow_r=(0.0034, 0.0038, 0.0033, 0.0022),
+        # a round face with full cheeks, a small soft chin, a short upturned
+        # nose and ears that stand out a little
+        face=dict(face_r=(0.076, 0.077, 0.077), jaw=(0.047, 1.635, 0.024),
+                  cheek=((0.046, -0.06, 1.678), (0.02, 0.015, 0.017)), chin=(0.024, 0.02, 0.019),
+                  nose_r=0.0102, ear=(0.014, 0.022, 0.033),
+                  nose=dict(bridge_top=(-0.087, 1.712), bridge_end=(-0.1055, 1.679), bridge_r=(0.005, 0.0088),
+                            tip=(-0.109, 1.6745), alae=(0.0105, -0.1, 1.6695, 0.0078))),
+        up_lid=62, low_lid=46,
+        hair_style="crop", hair_styles=("crop", "spiky", "curtains", "mop", "side_part"),
+        hairline=[(0, 27), (25, 26), (50, 18), (66, -6), (78, -10), (88, 14), (102, 14), (118, -2), (145, -28),
+                  (180, -32)],
+    ),
 }
 CHARACTER = "ellis"
 
@@ -78,7 +103,10 @@ def configure(cid):
     g = globals()
     g.update(CHARACTER=cid, SPEC=dict(c["spec"], beard_on=c["beard_on"], vest_on=c["vest_on"],
                                       tie_on=c["tie_on"], glasses_on=c["glasses_on"],
-                                      buttons_on=c["buttons_on"]),
+                                      buttons_on=c["buttons_on"], collar_on=c.get("collar_on", True),
+                                      belt_on=c.get("belt_on", True), tee=c.get("tee", False),
+                                      shorts=c.get("shorts", False), badge_on=c.get("badge_on", False)),
+             SCALE=c.get("scale", 1.0), HEAD_SCALE=c.get("head_scale", 1.24),
              EYE=c["eye"], EYE_R=c["eye_r"], BROW=c["brow"], BROW_PTS=c["brow_pts"], BROW_RADII=c["brow_r"],
              FACE=c["face"], HAIR_STYLE=c["hair_style"], HAIR_STYLE_LIST=c["hair_styles"], HAIRLINE=c["hairline"],
              UP_LID_DEG=c.get("up_lid", 66), LOW_LID_DEG=c.get("low_lid", 47))
@@ -100,7 +128,8 @@ PELVIS, SPINE, CHEST, NECK, HEAD = (0, 0.01, 0.98), (0, 0.0, 1.1), (0, -0.002, 1
 HEAD_TOP = (0, 0.014, 1.835)
 JAW = ((0, 0.004, 1.662), (0, -0.088, 1.598))
 LID_REST = 0            # degrees the upper lid tips forward at rest
-HEAD_SCALE, HEAD_PIVOT = 1.24, Vector((0, 0.01, 1.56))   # a cartoon-sized head
+HEAD_SCALE, HEAD_PIVOT = 1.24, Vector((0, 0.01, 1.56))   # a cartoon-sized head (set per character)
+SCALE = 1.0                                              # whole-character scale (set per character)
 HEAD_OFFSET = Vector((0, 0, -0.018))                     # ... sat a little lower on a shorter neck
 MOUTH_Z = 1.632                                         # height of the closed lips' seam (head space)
 
@@ -262,7 +291,7 @@ def head_parts(P, slit=True):
         # so this opens the inner corner and the white shows evenly round the iris
         h = ssub(h, sphere(P, ((EYE[0] - SOCKET_SHIFT) * s, EYE[1], EYE[2]), EYE_R - 0.0004 - SOCKET_SHIFT), 0.002)
     if slit:
-        h = ssub(h, ellipsoid(P, (0, -0.1, MOUTH_Z), (0.0225, 0.022, 0.0012)), 0.0015)
+        h = ssub(h, ellipsoid(P, (0, -0.1, MOUTH_Z), (0.0225, 0.022, 0.0012 * 1.24 / HEAD_SCALE)), 0.0015)
         h = np.maximum(h, -mouth_hollow(P))
     return h
 
@@ -448,7 +477,23 @@ def _shaggy(c):
     return thick, edge
 
 
+_CROP_DIRS = _fib_dirs(60, 15.0)
+
+
+def _crop(c):
+    """A short choppy crop brushed forward into a short straight fringe, clipped sides."""
+    q, az, el, t = c["q"], c["az"], c["el"], c["taper"]
+    lock = lock_profile(np.degrees(np.arctan2(q[:, 0], q[:, 2] + 0.03)), 9.0)
+    chop = tufts(q, _CROP_DIRS, 10.0, power=0.7)
+    top = sdf.smoothstep(18.0, 42.0, el)
+    thick = 0.0045 + 0.004 * t + top * (0.005 + 0.005 * chop) - 0.003 * (1.0 - lock) * top
+    fringe = sdf.smoothstep(48.0, 18.0, az)
+    edge = c["hl"] - fringe * (5.0 + 1.3 * lock) + 2.0 * sdf.smoothstep(55.0, 90.0, az)
+    return thick, edge
+
+
 HAIR_STYLES = {
+    "crop": ("Short textured crop", _crop),
     "swept": ("Swept-back quiff", _swept), "side_part": ("Classic side part", _side_part),
     "crew": ("Short crew cut", _crew), "slick": ("Slicked back", _slick),
     "curly_top": ("Curly top, short sides", _curly_top),
@@ -626,6 +671,103 @@ def tie_sdf(P):
     blade = np.maximum.reduce([np.abs(x) - half, np.abs(y - yc) - 0.0026, tip - z, z - 1.47]) - 0.0015
     knot = box(P, (0, front_y(1.485) - 0.012, 1.487), (0.0145, 0.01, 0.018), 0.007)
     return smin(blade, knot, 0.004)
+
+
+TEE_SLEEVE = 0.62      # how far down the upper arm a T-shirt sleeve reaches (0 shoulder, 1 elbow)
+BADGE_C, BADGE_R = (0.0, 1.30), 0.056      # chest print: centre (x, z) and radius
+
+
+NECKLINE_R = 0.079      # a T-shirt's round neckline, measured from the neck's axis
+
+
+def neck_r(P):
+    """Distance from the neck's axis, centred so the neckline sits a little lower at the front."""
+    return np.hypot(P[:, 0], P[:, 1] - 0.004)
+
+
+def arm_t(P, side):
+    """Position along the upper arm: 0 at the shoulder, 1 at the elbow."""
+    S, E = arm(side)[:2]
+    a, b = np.array(S, np.float32), np.array(E, np.float32)
+    return ((P - a) @ (b - a)) / float((b - a) @ (b - a))
+
+
+def neck_rib_sdf(P):
+    """The rolled rib round a T-shirt's neck: a band lying on the body along the neckline."""
+    band = np.maximum.reduce([np.abs(body_sdf(P) - 0.0015) - 0.0032, np.abs(neck_r(P) - NECKLINE_R) - 0.0052,
+                              1.40 - P[:, 2]])
+    return band - 0.0015
+
+
+def sleeves_sdf(P):
+    """The hems of a T-shirt's short sleeves: a band standing just proud of each arm."""
+    d = None
+    for side in (1, -1):
+        band = np.maximum(np.abs(arm_sdf(P, side) - 0.0015) - 0.003, np.abs(arm_t(P, side) - TEE_SLEEVE) * 0.285 - 0.009)
+        d = band if d is None else np.minimum(d, band)
+    return d - 0.001
+
+
+def badge_sdf(P):
+    """A round print on the chest, lying on the shirt."""
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    disc = np.hypot(x - BADGE_C[0], z - BADGE_C[1]) - BADGE_R
+    return np.maximum.reduce([np.abs(body_sdf(P) - 0.0008) - 0.0014, disc, y + 0.02])
+
+
+def badge_trim(c):
+    """Which of the badge's faces are its white trim: a tilted orbit ring and a few stars."""
+    x, z = c[:, 0] - BADGE_C[0], c[:, 2] - BADGE_C[1]
+    a = math.radians(24)
+    u, v = x * math.cos(a) + z * math.sin(a), -x * math.sin(a) + z * math.cos(a)
+    ring = np.abs(np.hypot(u / 0.043, v / 0.017) - 1.0) < 0.13
+    stars = np.zeros(len(c), bool)
+    for sx, sz, sr in ((-0.026, 0.03, 0.0042), (0.024, 0.033, 0.003), (0.034, -0.012, 0.0035), (-0.03, -0.03, 0.003),
+                       (0.006, -0.04, 0.0042)):
+        stars |= np.hypot(x - sx, z - sz) < sr
+    return ring | stars
+
+
+def add_freckles(mat, hex_):
+    """Scatter small darker dots where the mesh's `freckle` attribute is set
+    (uses the `rest` attribute, so they stay put when the face moves)."""
+    nt = mat.node_tree
+    N, L = nt.nodes, nt.links
+    bsdf = N["Principled BSDF"]
+    rest = N.new("ShaderNodeAttribute")
+    rest.attribute_name = "rest"
+    mask = N.new("ShaderNodeAttribute")
+    mask.attribute_name = "freckle"
+    vor = N.new("ShaderNodeTexVoronoi")
+    vor.inputs["Scale"].default_value = 270
+    vor.inputs["Randomness"].default_value = 1.0
+    L.new(rest.outputs["Vector"], vor.inputs["Vector"])
+    dot = N.new("ShaderNodeMapRange")                 # 1 in the middle of each cell, 0 outside the dot
+    dot.inputs["From Min"].default_value, dot.inputs["From Max"].default_value = 0.36, 0.22
+    L.new(vor.outputs["Distance"], dot.inputs["Value"])
+    sep = N.new("ShaderNodeSeparateColor")            # a random value per cell: drops some dots, fades others
+    L.new(vor.outputs["Color"], sep.inputs["Color"])
+    keep = N.new("ShaderNodeMapRange")
+    keep.inputs["From Min"].default_value, keep.inputs["From Max"].default_value = 0.25, 0.6
+    L.new(sep.outputs["Red"], keep.inputs["Value"])
+    m1 = N.new("ShaderNodeMath")
+    m1.operation = "MULTIPLY"
+    L.new(dot.outputs["Result"], m1.inputs[0])
+    L.new(keep.outputs["Result"], m1.inputs[1])
+    m2 = N.new("ShaderNodeMath")
+    m2.operation = "MULTIPLY"
+    L.new(m1.outputs[0], m2.inputs[0])
+    L.new(mask.outputs["Fac"], m2.inputs[1])
+    m3 = N.new("ShaderNodeMath")
+    m3.operation = "MULTIPLY"
+    L.new(m2.outputs[0], m3.inputs[0])
+    m3.inputs[1].default_value = 0.8
+    mix = N.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.inputs["A"].default_value = bsdf.inputs["Base Color"].default_value[:]
+    mix.inputs["B"].default_value = hex_rgba(hex_)
+    L.new(m3.outputs[0], mix.inputs["Factor"])
+    L.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
 
 
 def belt_sdf(P):
@@ -1183,6 +1325,15 @@ def build_model(coll, fine=1.0):
     idx[region == "shoe"] = 2
     idx[region == "neck"] = 3                             # skin
     idx[(region == "neck") & (c[:, 2] < 1.47)] = 0
+    if S["tee"]:                                          # short sleeves, a round neck
+        full = np.array(names)[lab]
+        for s, side in SIDES.items():
+            idx[(full == f"arm.{s}") & (arm_t(c, side) > TEE_SLEEVE)] = 3
+        idx[(region == "neck") | (region == "torso")] = 0
+        idx[(neck_r(c) < NECKLINE_R) & (c[:, 2] > 1.40)] = 3
+        idx[(region == "torso") & (c[:, 2] < 0.998)] = 1
+    if S["shorts"]:
+        idx[(region == "leg") & (c[:, 2] < 0.57)] = 3
     obs["body"] = to_object("body", v, q, coll, (shirt, trousers, shoes, skin), idx)
 
     # hands
@@ -1201,7 +1352,23 @@ def build_model(coll, fine=1.0):
     idx[lip_zone] = 1
     idx[mouth_hollow(c) < 0.0035] = 2
     idx[(np.abs(c[:, 2] - MOUTH_Z) < 0.0022) & (np.abs(c[:, 0]) < 0.022) & (c[:, 1] > -0.104) & (c[:, 1] < -0.05)] = 2
-    obs["head"] = to_object("head", v, q, coll, (skin, lips, mouth), idx, head=True)
+    face_skin = skin
+    if S.get("freckles"):
+        face_skin = skin.copy()
+        face_skin.name = "clay_skin_face"
+        add_freckles(face_skin, S["freckles"])
+    obs["head"] = to_object("head", v, q, coll, (face_skin, lips, mouth), idx, head=True)
+    if S.get("freckles"):
+        # freckles across the nose and cheeks: a mask and the rest positions for the shader
+        me = obs["head"].data
+        V = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get("co", V)
+        V = V.reshape(-1, 3)
+        H = np.array(HEAD_PIVOT, np.float32) + (V - np.array(HEAD_PIVOT + HEAD_OFFSET, np.float32)) / HEAD_SCALE
+        band = np.exp(-((H[:, 2] - 1.689) / 0.019) ** 2) * sdf.smoothstep(0.066, 0.045, np.abs(H[:, 0])) \
+            * sdf.smoothstep(-0.07, -0.085, H[:, 1])
+        me.attributes.new("freckle", "FLOAT", "POINT").data.foreach_set("value", band.astype(np.float32))
+        me.attributes.new("rest", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", V.ravel())
 
     # hair cap and coils, beard, brows
     v, q = sdf.mesh_sdf(hair_cap_sdf, (-0.15, -0.16, 1.58), (0.15, 0.17, 1.96), st(0.0025))
@@ -1253,8 +1420,20 @@ def build_model(coll, fine=1.0):
     if S["vest_on"]:
         v, q = sdf.mesh_sdf(vest_sdf, (-0.26, -0.16, 0.96), (0.26, 0.16, 1.53), st(0.004))
         obs["vest"] = to_object("vest", v, q, coll, (vest,))
-    v, q = sdf.mesh_sdf(collar_sdf, (-0.1, -0.11, 1.42), (0.1, 0.1, 1.56), st(0.0016))
-    obs["collar"] = to_object("collar", v, q, coll, (shirt,))
+    if S["collar_on"]:
+        v, q = sdf.mesh_sdf(collar_sdf, (-0.1, -0.11, 1.42), (0.1, 0.1, 1.56), st(0.0016))
+        obs["collar"] = to_object("collar", v, q, coll, (shirt,))
+    if S["tee"]:
+        v, q = sdf.mesh_sdf(neck_rib_sdf, (-0.1, -0.1, 1.40), (0.1, 0.1, 1.56), st(0.0018))
+        obs["collar"] = to_object("collar", v, q, coll, (shirt,))
+        v, q = sdf.mesh_sdf(sleeves_sdf, (-0.5, -0.12, 1.1), (0.5, 0.14, 1.5), st(0.0028))
+        obs["sleeves"] = to_object("sleeves", v, q, coll, (shirt,))
+    if S["badge_on"]:
+        badge_m = clay("badge", S["badge"], rough=0.5, sss=0.0, finger=0.04)
+        trim_m = clay("badge_trim", S["badge_trim"], rough=0.5, sss=0.0, finger=0.04)
+        v, q = sdf.mesh_sdf(badge_sdf, (-0.07, -0.2, 1.23), (0.07, -0.04, 1.37), 0.0011)
+        obs["badge"] = to_object("badge", v, q, coll, (badge_m, trim_m), badge_trim(centroids(v, q)).astype(np.int32),
+                                 smooth_iters=1)
     if S["tie_on"]:
         v, q = sdf.mesh_sdf(tie_sdf, (-0.06, -0.2, 1.04), (0.06, -0.05, 1.51), st(0.0016))
         obs["tie"] = to_object("tie", v, q, coll, (tie,))
@@ -1263,8 +1442,9 @@ def build_model(coll, fine=1.0):
         obs["placket"] = to_object("placket", v, q, coll, (shirt,))
         v, q = sdf.mesh_sdf(buttons_sdf, (-0.012, -0.2, 1.07), (0.012, -0.05, 1.45), 0.0009)
         obs["buttons"] = to_object("buttons", v, q, coll, (buttons_m,), smooth_iters=1)
-    v, q = sdf.mesh_sdf(belt_sdf, (-0.22, -0.16, 0.95), (0.22, 0.16, 1.02), st(0.003))
-    obs["belt"] = to_object("belt", v, q, coll, (belt,))
+    if S["belt_on"]:
+        v, q = sdf.mesh_sdf(belt_sdf, (-0.22, -0.16, 0.95), (0.22, 0.16, 1.02), st(0.003))
+        obs["belt"] = to_object("belt", v, q, coll, (belt,))
     return obs
 
 

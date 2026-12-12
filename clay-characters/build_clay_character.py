@@ -45,12 +45,13 @@ def look(ob, target):
 
 def area(coll, name, loc, target, energy, size, color):
     light = bpy.data.lights.new(name, "AREA")
-    light.energy, light.size, light.color = energy, size, color
+    k = M.SCALE                     # the lights move in with a smaller character
+    light.energy, light.size, light.color = energy * k * k, size * k, color
     light.shape = "DISK"            # round softboxes: round catchlights in the eyes
     ob = bpy.data.objects.new(name, light)
     coll.objects.link(ob)
-    ob.location = loc
-    look(ob, target)
+    ob.location = Vector(loc) * k
+    look(ob, Vector(target) * k)
     return ob
 
 
@@ -164,6 +165,9 @@ def shoot(sc, name):
 
 
 def orbit(cam, azimuth, elevation, distance, target, lens):
+    # framing follows the character's size; head shots (close in) also follow the head's
+    k = M.SCALE * (M.HEAD_SCALE / 1.24 if distance < 2.0 else 1.0)
+    target, distance = Vector(target) * M.SCALE, distance * k
     az, el = math.radians(azimuth), math.radians(elevation)
     cam.location = Vector(target) + Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el),
                                             math.sin(el))) * distance
@@ -252,7 +256,7 @@ def render_portrait(sc, rig, cam, quick, studio_coll):
     posed(sc, rig, p)
     t = M.headpt((0, -0.02, 1.66))
     orbit(cam, -14, 3, 1.25, t, 85)
-    cam.location.z -= 0.04
+    cam.location.z -= 0.04 * M.SCALE * M.HEAD_SCALE / 1.24
     cam.data.dof.use_dof = True
     cam.data.dof.focus_object = bpy.data.objects["eye.R"]
     cam.data.dof.aperture_fstop = 2.0
@@ -311,8 +315,10 @@ def main():
     rig.name = f"{name}_rig"
     print("actions ...")
     A.build_actions(rig)
+    rig.scale = (M.SCALE,) * 3
     studio_coll, cam = studio(sc)
-    build_stool(studio_coll)
+    stool = build_stool(studio_coll)
+    stool.location, stool.scale = stool.location * M.SCALE, (M.SCALE,) * 3
     sc.frame_start, sc.frame_end = 1, 120
 
     if not args.no_renders:

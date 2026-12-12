@@ -41,6 +41,7 @@ def main():
     obs = M.build_model(char, fine=0.6 if args.quick else 1.0)
     rig = R.build_rig(char, obs)
     A.build_actions(rig)
+    rig.scale = (M.SCALE,) * 3
     studio_coll, cam = B.studio(sc)
     B.build_stool(studio_coll)
     B.set_render(sc, 24 if args.quick else 80, (480, 560) if args.quick else (640, 760))

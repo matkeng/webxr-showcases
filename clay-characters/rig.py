@@ -188,9 +188,9 @@ def skin(rig, obs):
         elif base == "hand":
             names = [f"forearm.{s}", f"hand.{s}"] + [f"{f}_{i:02d}.{s}" for f in fingers(1) for i in (1, 2)]
             w = distance_weights(V, names, tau=0.18)
-        elif name in ("vest", "belt", "tie", "collar", "placket", "buttons"):
-            names = SPINE + [f"clavicle.{s}" for s in SIDES] + ([f"upper_arm.{s}" for s in SIDES] if name == "vest"
-                                                                else [])
+        elif name in ("vest", "belt", "tie", "collar", "placket", "buttons", "sleeves", "badge"):
+            names = SPINE + [f"clavicle.{s}" for s in SIDES] + ([f"upper_arm.{s}" for s in SIDES]
+                                                                if name in ("vest", "sleeves") else [])
             w = distance_weights(V, names, tau=0.3)
         elif name in ("head", "beard"):
             w = head_group_weights(V)
