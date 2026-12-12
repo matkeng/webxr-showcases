@@ -687,7 +687,7 @@ def neckline(P):
     the shoulders, cut straight across the throat (lower) and the nape (higher)."""
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     floor = np.maximum(1.456 - 2.0 * np.maximum(y + 0.03, 0.0), 1.485 - 2.0 * np.maximum(0.045 - y, 0.0))
-    return np.maximum(np.hypot(x, y - 0.004) - NECKLINE_R, floor - z)
+    return np.maximum(np.hypot(x, y - 0.012) - NECKLINE_R, floor - z)
 
 
 def arm_t(P, side):
@@ -1343,7 +1343,7 @@ def build_model(coll, fine=1.0):
         for s, side in SIDES.items():
             idx[(full == f"arm.{s}") & (arm_t(c, side) > TEE_SLEEVE)] = 3
         idx[(region == "neck") | (region == "torso")] = 0
-        idx[(neckline(c) < 0) & (c[:, 2] > 1.40)] = 3
+        idx[(neckline(c) < 0.004) & (c[:, 2] > 1.40)] = 3      # the edge hides under the rib
         idx[(region == "torso") & (c[:, 2] < 0.998)] = 1
     if S["shorts"]:
         idx[(region == "leg") & (c[:, 2] < SHORTS_Z)] = 3

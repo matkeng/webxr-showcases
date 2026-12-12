@@ -1,13 +1,13 @@
-# Clay characters: Ellis and Graham
+# Clay characters: Ellis, Graham and Finn
 
 Rigged, animation-ready characters in a modern cartoon clay style for grown-up films, built
-entirely from Python in Blender. Both share one body, skeleton, set of face controls, lip
-sync and set of actions, so any animation works on either of them.
+entirely from Python in Blender. They all share one body, skeleton, set of face controls, lip
+sync and set of actions, so any animation works on any of them.
 
-| Ellis | Graham |
-|---|---|
-| ![Ellis](previews/ellis/shots/portrait.jpg) | ![Graham](previews/graham/shots/portrait.jpg) |
-| Clean-shaven, slim oval face, long straight nose, almond-shaped blue eyes, a dark moulded mop of hair, cream shirt, olive knit sweater vest, maroon tie. | Silver hair swept up and back, a slim oval face, long straight nose, almond-shaped blue eyes, a big toothy grin, blue button-up shirt. |
+| Ellis | Graham | Finn |
+|---|---|---|
+| ![Ellis](previews/ellis/shots/portrait.jpg) | ![Graham](previews/graham/shots/portrait.jpg) | ![Finn](previews/finn/shots/portrait.jpg) |
+| Clean-shaven, slim oval face, long straight nose, almond-shaped blue eyes, a dark moulded mop of hair, cream shirt, olive knit sweater vest, maroon tie. | Silver hair swept up and back, a slim oval face, long straight nose, almond-shaped blue eyes, a big toothy grin, blue button-up shirt. | A boy, about 1.4 m tall with a child's larger head: short blonde crop, round freckled face, small upturned nose, big blue eyes, grey T-shirt with a space badge, navy shorts, white trainers. |
 
 Contact sheets for each character are in `previews/<id>/`: `<id>_turnaround.jpg`,
 `<id>_expressions.jpg`, `<id>_mouths.jpg`, `<id>_poses.jpg` and `<id>_hair_styles.jpg`. Every single still is in
@@ -23,16 +23,17 @@ Each character has five moulded hair styles. The first is the default (`hair_cap
 in the hidden `hair_styles` collection of the `.blend` as `hair_<style>`, already skinned to the head
 bone. To swap, hide `hair_cap` and show another. The GLB carries only the default.
 
-| Graham | Ellis |
-|---|---|
-| `swept`: swept-back quiff (default) | `mop`: moulded mop (default) |
-| `side_part`: classic side part | `curtains`: centre-parted curtains |
-| `crew`: short crew cut | `spiky`: spiky top |
-| `slick`: slicked back | `quiff_fade`: faded sides, side quiff |
-| `curly_top`: curly top, short sides | `shaggy`: shaggy layers over the ears |
+| Graham | Ellis | Finn |
+|---|---|---|
+| `swept`: swept-back quiff (default) | `mop`: moulded mop (default) | `crop`: short textured crop (default) |
+| `side_part`: classic side part | `curtains`: centre-parted curtains | `spiky`: spiky top |
+| `crew`: short crew cut | `spiky`: spiky top | `curtains`: centre-parted curtains |
+| `slick`: slicked back | `quiff_fade`: faded sides, side quiff | `mop`: moulded mop |
+| `curly_top`: curly top, short sides | `shaggy`: shaggy layers over the ears | `side_part`: classic side part |
 
 ![Graham hair styles](previews/graham/graham_hair_styles.jpg)
 ![Ellis hair styles](previews/ellis/ellis_hair_styles.jpg)
+![Finn hair styles](previews/finn/finn_hair_styles.jpg)
 
 To render the sheets: `python render_hair_styles.py --character <id>`. To make another style the
 default, set `hair_style` in the character's entry to one of its `hair_styles`.
@@ -41,8 +42,8 @@ default, set `hair_style` in the character's entry to one of its `hair_styles`.
 
 | File | What it is |
 |---|---|
-| `clay_ellis.blend`, `clay_graham.blend` | The built characters, ready to animate. Each has the character's collection (meshes and the `<Name>_rig` armature), 10 actions and a small studio (lights, backdrop, stool). |
-| `glb/ellis.glb`, `glb/graham.glb` | Skinned meshes, face shape keys and the 10 actions, for game engines and three.js / WebXR. |
+| `clay_ellis.blend`, `clay_graham.blend`, `clay_finn.blend` | The built characters, ready to animate. Each has the character's collection (meshes and the `<Name>_rig` armature), 10 actions and a small studio (lights, backdrop, stool). |
+| `glb/ellis.glb`, `glb/graham.glb`, `glb/finn.glb` | Skinned meshes, face shape keys and the 10 actions, for game engines and three.js / WebXR. |
 | `build_clay_character.py` | Builds one character: sculpt, rig, actions, `.blend`, GLB and preview stills. |
 | `model.py` | The sculpt. Every part is a signed-distance shape melted together like pressed clay, plus the clay materials. Each character is an entry in `CHARACTERS`. |
 | `sdf.py` | A small NumPy toolkit: SDF primitives, smooth unions, a surface-nets mesher and Taubin smoothing. |
@@ -69,7 +70,10 @@ blender -b -P build_clay_character.py -- --character graham --no-renders
 Copy an entry in `CHARACTERS` (`model.py`) and change it. Each entry sets:
 
 * the colours (`spec`);
-* the outfit switches: `vest_on`, `tie_on`, `glasses_on`, `buttons_on` and `beard_on`;
+* the outfit switches: `vest_on`, `tie_on`, `glasses_on`, `buttons_on` and `beard_on`, plus the
+  optional `collar_on`, `belt_on`, `tee` (short sleeves and a round neck), `shorts` and `badge_on`;
+* the size: `scale` (the whole character, set on the rig) and `head_scale` (Finn uses 0.74 and 1.6
+  for a child's proportions), and `freckles` in `spec` for a dusting across the nose and cheeks;
 * the eye position and size, and the brow curve;
 * the face shape (`face`): face width, jaw corners, cheeks, chin, nose tip and ears;
 * the hairline, the hair styles it gets (`hair_styles`, any of the shapes in `HAIR_STYLES`) and
@@ -80,8 +84,8 @@ adapt to the new face.
 
 ## The model
 
-* **Scale and orientation:** 1 unit = 1 m. Each character is about 1.85 m tall, stands at the origin and
-  faces -Y. His left (`.L`) is +X.
+* **Scale and orientation:** 1 unit = 1 m. Ellis and Graham are about 1.85 m tall and Finn about 1.4 m
+  (his rig object is scaled to 0.74). Each stands at the origin and faces -Y. His left (`.L`) is +X.
 * **Sculpted look:** the head is about 1.24× life size, a cartoon read that keeps the body in
   proportion, with large eyes and thick upper lids. Every part has a soft subsurface clay material with faint fingerprints
   and smudges. The hair has rope grooves, the vest is knitted with rolled rib trims, and the shirt and trousers have a
@@ -95,6 +99,7 @@ adapt to the new face.
   * `eye.L/R` and the upper and lower lids
   * upper and lower teeth (curved rows that show in a grin)
   * `collar` and `belt`, plus `vest` and `tie` (Ellis) or `placket` and `buttons` (Graham; `glasses` when `glasses_on` is set)
+  * Finn's T-shirt trims instead: `collar` (the neck rib), `sleeves` and `hems`, and the chest `badge`
 
   Setting `beard_on=True` in a character's entry adds an optional short clay beard and
   moustache, which get the same face shape keys.
